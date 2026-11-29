@@ -1,6 +1,18 @@
 import React, { useCallback, useState, useEffect } from 'react';
-import { FaMapMarkerAlt, FaTimes } from 'react-icons/fa';
+import { FaMapMarkerAlt, FaTimes, FaExternalLinkAlt, FaCrosshairs } from 'react-icons/fa';
+import { useJsApiLoader, GoogleMap, Marker } from '@react-google-maps/api';
 import { createFieldUpdateAction } from '../../../reducers/propertyFormReducer';
+import PlaceAutocompleteInput from './PlaceAutocompleteInput';
+import {
+  GOOGLE_MAPS_LIBRARIES,
+  DEFAULT_INDIA_CENTER,
+  buildGoogleMapUrl,
+  geocodeAddress,
+  reverseGeocode,
+} from '../../../utils/googleMapsHelpers';
+
+const GOOGLE_MAPS_API_KEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || '';
+const MAP_CONTAINER_STYLE = { width: '100%', height: '280px', borderRadius: '0.5rem' };
 
 // State to Cities mapping
 const citiesByState = {
@@ -160,8 +172,35 @@ const localitiesByCity = {
   'Noida': ['Sector 1', 'Sector 2', 'Sector 3', 'Sector 4', 'Sector 5']
 };
 
-const LocationStep = ({ formData, dispatch, errors = {} }) => {
+/**
+ * Wrapper that only invokes useJsApiLoader when an API key is configured,
+ * preventing Google Maps script errors when running without a key.
+ */
+const GoogleMapsProvider = ({ children }) => {
+  const { isLoaded, loadError } = useJsApiLoader({
+    googleMapsApiKey: GOOGLE_MAPS_API_KEY,
+    libraries: GOOGLE_MAPS_LIBRARIES,
+  });
+
+  return children({ isLoaded, loadError });
+};
+
+const LocationStepContent = ({ formData, dispatch, errors = {}, mapsLoaded = false, mapsLoadError = null }) => {
   const [showErrorModal, setShowErrorModal] = useState(false);
+  const [mapCenter, setMapCenter] = useState(DEFAULT_INDIA_CENTER);
+  const [mapZoom, setMapZoom] = useState(5);
+  const [cityBounds, setCityBounds] = useState(null);
+  const [localitySearch, setLocalitySearch] = useState('');
+  const [addressSearch, setAddressSearch] = useState('');
+
+  const location = formData?.location || {};
+  const parsedLat = location.latitude !== '' && location.latitude !== null && location.latitude !== undefined
+    ? Number(location.latitude)
+    : null;
+  const parsedLng = location.longitude !== '' && location.longitude !== null && location.longitude !== undefined
+    ? Number(location.longitude)
+    : null;
+  const hasMarker = parsedLat !== null && parsedLng !== null && !Number.isNaN(parsedLat) && !Number.isNaN(parsedLng);
 
   // Show error modal when errors change
   useEffect(() => {
@@ -170,18 +209,75 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
     }
   }, [errors]);
 
+  // Center map on saved coordinates when editing an existing property
+  useEffect(() => {
+    if (hasMarker) {
+      setMapCenter({ lat: parsedLat, lng: parsedLng });
+      setMapZoom((prev) => (prev < 14 ? 15 : prev));
+    }
+  }, [hasMarker, parsedLat, parsedLng]);
+
+  const updateLocationField = useCallback(
+    (field, value) => {
+      dispatch(createFieldUpdateAction('location', field, value));
+    },
+    [dispatch]
+  );
+
+  const centerMapForQuery = useCallback(
+    async (query, zoomLevel, saveBoundsAsCity = false) => {
+      if (!mapsLoaded || !query) return;
+      const geo = await geocodeAddress(query);
+      if (!geo) return;
+      setMapCenter({ lat: geo.lat, lng: geo.lng });
+      setMapZoom(zoomLevel);
+      if (saveBoundsAsCity) {
+        setCityBounds(geo.bounds || null);
+      }
+    },
+    [mapsLoaded]
+  );
+
+  // ================================
+  // QUICK SEARCH (Auto-fills all 4 fields + coordinates)
+  // ================================
+  const handleQuickPlaceSelected = useCallback(
+    (parsed) => {
+      if (!parsed) return;
+      if (parsed.state) updateLocationField('state', parsed.state);
+      if (parsed.city) updateLocationField('city', parsed.city);
+      if (parsed.locality) updateLocationField('locality', parsed.locality);
+      if (parsed.address) updateLocationField('address', parsed.address);
+      if (parsed.pincode) updateLocationField('pincode', parsed.pincode);
+      if (parsed.latitude !== '' && parsed.longitude !== '') {
+        updateLocationField('latitude', parsed.latitude);
+        updateLocationField('longitude', parsed.longitude);
+        updateLocationField('googleMapLocation', parsed.googleMapLocation);
+        setMapCenter({ lat: parsed.latitude, lng: parsed.longitude });
+        setMapZoom(16);
+      }
+    },
+    [updateLocationField]
+  );
+
   // ================================
   // STATE
   // ================================
   const handleStateChange = useCallback(
     (e) => {
       const state = e.target.value;
-      dispatch(createFieldUpdateAction('location', 'state', state));
-      // Reset city and locality when state changes
-      dispatch(createFieldUpdateAction('location', 'city', ''));
-      dispatch(createFieldUpdateAction('location', 'locality', ''));
+      updateLocationField('state', state);
+      updateLocationField('city', '');
+      updateLocationField('locality', '');
+      setCityBounds(null);
+      if (state) {
+        centerMapForQuery(`${state}, India`, 7);
+      } else {
+        setMapCenter(DEFAULT_INDIA_CENTER);
+        setMapZoom(5);
+      }
     },
-    [dispatch]
+    [updateLocationField, centerMapForQuery]
   );
 
   // ================================
@@ -190,11 +286,16 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
   const handleCityChange = useCallback(
     (e) => {
       const city = e.target.value;
-      dispatch(createFieldUpdateAction('location', 'city', city));
-      // Reset locality when city changes
-      dispatch(createFieldUpdateAction('location', 'locality', ''));
+      updateLocationField('city', city);
+      updateLocationField('locality', '');
+      if (city) {
+        const statePart = location.state ? `, ${location.state}` : '';
+        centerMapForQuery(`${city}${statePart}, India`, 12, true);
+      } else {
+        setCityBounds(null);
+      }
     },
-    [dispatch]
+    [updateLocationField, location.state, centerMapForQuery]
   );
 
   // ================================
@@ -202,20 +303,100 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
   // ================================
   const handleLocalityChange = useCallback(
     (e) => {
-      dispatch(createFieldUpdateAction('location', 'locality', e.target.value));
+      const locality = e.target.value;
+      updateLocationField('locality', locality);
+      if (locality && location.city) {
+        const statePart = location.state ? `, ${location.state}` : '';
+        centerMapForQuery(`${locality}, ${location.city}${statePart}, India`, 14);
+      }
     },
-    [dispatch]
+    [updateLocationField, location.city, location.state, centerMapForQuery]
+  );
+
+  const handleLocalityPlaceSelected = useCallback(
+    (parsed, place) => {
+      if (!parsed) return;
+      const chosenLocality = parsed.locality || place?.displayName || '';
+      if (chosenLocality) {
+        updateLocationField('locality', chosenLocality);
+        setLocalitySearch(chosenLocality);
+      }
+      if (parsed.state && !location.state) updateLocationField('state', parsed.state);
+      if (parsed.city && !location.city) updateLocationField('city', parsed.city);
+      if (parsed.pincode) updateLocationField('pincode', parsed.pincode);
+      if (parsed.latitude !== '' && parsed.longitude !== '') {
+        updateLocationField('latitude', parsed.latitude);
+        updateLocationField('longitude', parsed.longitude);
+        updateLocationField('googleMapLocation', parsed.googleMapLocation);
+        setMapCenter({ lat: parsed.latitude, lng: parsed.longitude });
+        setMapZoom(15);
+      }
+    },
+    [updateLocationField, location.state, location.city]
   );
 
   // ================================
-  // ADDRESS
+  // ADDRESS & MAP PIN
   // ================================
   const handleAddressChange = useCallback(
     (e) => {
-      dispatch(createFieldUpdateAction('location', 'address', e.target.value));
+      updateLocationField('address', e.target.value);
     },
-    [dispatch]
+    [updateLocationField]
   );
+
+  const handleAddressPlaceSelected = useCallback(
+    (parsed) => {
+      if (!parsed) return;
+      if (parsed.address) {
+        updateLocationField('address', parsed.address);
+        setAddressSearch(parsed.address);
+      }
+      if (parsed.locality && !location.locality) updateLocationField('locality', parsed.locality);
+      if (parsed.city && !location.city) updateLocationField('city', parsed.city);
+      if (parsed.state && !location.state) updateLocationField('state', parsed.state);
+      if (parsed.pincode) updateLocationField('pincode', parsed.pincode);
+      if (parsed.latitude !== '' && parsed.longitude !== '') {
+        updateLocationField('latitude', parsed.latitude);
+        updateLocationField('longitude', parsed.longitude);
+        updateLocationField('googleMapLocation', parsed.googleMapLocation);
+        setMapCenter({ lat: parsed.latitude, lng: parsed.longitude });
+        setMapZoom(16);
+      }
+    },
+    [updateLocationField, location.locality, location.city, location.state]
+  );
+
+  const handleMapPinUpdate = useCallback(
+    async (lat, lng) => {
+      const fixedLat = Number(lat.toFixed(6));
+      const fixedLng = Number(lng.toFixed(6));
+      updateLocationField('latitude', fixedLat);
+      updateLocationField('longitude', fixedLng);
+      updateLocationField('googleMapLocation', buildGoogleMapUrl(fixedLat, fixedLng));
+      setMapCenter({ lat: fixedLat, lng: fixedLng });
+
+      const reverse = await reverseGeocode(fixedLat, fixedLng);
+      if (!reverse) return;
+      if (reverse.state && !location.state) updateLocationField('state', reverse.state);
+      if (reverse.city && !location.city) updateLocationField('city', reverse.city);
+      if (reverse.locality && !location.locality) updateLocationField('locality', reverse.locality);
+      if (reverse.pincode) updateLocationField('pincode', reverse.pincode);
+      if (reverse.address && !location.address) updateLocationField('address', reverse.address);
+    },
+    [updateLocationField, location.state, location.city, location.locality, location.address]
+  );
+
+  const handleUseCurrentLocation = useCallback(() => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setMapZoom(16);
+        handleMapPinUpdate(pos.coords.latitude, pos.coords.longitude);
+      },
+      () => {}
+    );
+  }, [handleMapPinUpdate]);
 
   // Get cities for the selected state
   const getCityOptions = () => {
@@ -226,6 +407,8 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
   const getLocalityOptions = () => {
     return formData?.location?.city ? (localitiesByCity[formData.location.city] || []) : [];
   };
+
+  const autocompleteLocationBias = cityBounds || undefined;
 
   return (
     <div className="space-y-6">
@@ -279,6 +462,29 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
           Enter the location details of your property
         </p>
       </div>
+
+      {/* ================================
+          GOOGLE MAPS QUICK SEARCH (Auto-fills State, City, Locality, Address & Pin)
+      ================================= */}
+      {mapsLoaded && (
+        <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+          <label className="block text-sm font-semibold text-blue-900 mb-2">
+            Search on Google Maps <span className="text-blue-600 font-normal">(auto-fills State, City, Locality &amp; Address)</span>
+          </label>
+          <PlaceAutocompleteInput
+            onPlaceSelected={handleQuickPlaceSelected}
+            showSearchIcon
+            placeholder="Search project, landmark, locality, or address..."
+            className="w-full pl-10 pr-4 py-2.5 border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-700 text-sm"
+          />
+        </div>
+      )}
+
+      {mapsLoadError && (
+        <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs">
+          Google Maps could not be loaded. Check your API key or use the dropdowns below.
+        </p>
+      )}
 
       {/* ================================
           STATE (Required - First)
@@ -375,6 +581,20 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
             ))}
           </select>
 
+          {mapsLoaded && (
+            <div className="mt-2">
+              <PlaceAutocompleteInput
+                value={localitySearch}
+                onChange={(e) => setLocalitySearch(e.target.value)}
+                onPlaceSelected={handleLocalityPlaceSelected}
+                locationBias={autocompleteLocationBias}
+                includedPrimaryTypes={['geocode']}
+                placeholder="Or search any locality / area via Google Maps..."
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 bg-white text-gray-700 text-sm"
+              />
+            </div>
+          )}
+
           {errors.locality && (
             <p className="text-red-500 text-xs mt-1">
               {errors.locality}
@@ -391,6 +611,19 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
           <label className="block text-sm font-semibold text-gray-700 mb-2">
             Address <span className="text-gray-400 font-normal">(House/Plot No., Street, Building name)</span>
           </label>
+
+          {mapsLoaded && (
+            <div className="mb-2">
+              <PlaceAutocompleteInput
+                value={addressSearch}
+                onChange={(e) => setAddressSearch(e.target.value)}
+                onPlaceSelected={handleAddressPlaceSelected}
+                locationBias={autocompleteLocationBias}
+                placeholder="Search street, building, or plot on Google Maps..."
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 bg-white text-gray-700 text-sm"
+              />
+            </div>
+          )}
 
           <textarea
             value={formData?.location?.address || ''}
@@ -414,7 +647,90 @@ const LocationStep = ({ formData, dispatch, errors = {} }) => {
         </div>
       )}
 
+      {/* ================================
+          INTERACTIVE GOOGLE MAP PIN
+      ================================= */}
+      {mapsLoaded && formData?.location?.state && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="block text-sm font-semibold text-gray-700">
+              Pin Exact Location on Map <span className="text-gray-400 font-normal">(click map or drag pin)</span>
+            </label>
+            <button
+              type="button"
+              onClick={handleUseCurrentLocation}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700 hover:text-green-800 bg-green-50 hover:bg-green-100 px-3 py-1.5 rounded-md border border-green-200 transition"
+            >
+              <FaCrosshairs />
+              Use my location
+            </button>
+          </div>
+
+          <div className="border border-gray-300 rounded-lg overflow-hidden">
+            <GoogleMap
+              mapContainerStyle={MAP_CONTAINER_STYLE}
+              center={mapCenter}
+              zoom={mapZoom}
+              onClick={(e) => {
+                if (e.latLng) {
+                  handleMapPinUpdate(e.latLng.lat(), e.latLng.lng());
+                }
+              }}
+              options={{
+                streetViewControl: false,
+                mapTypeControl: false,
+                fullscreenControl: true,
+              }}
+            >
+              {hasMarker && (
+                <Marker
+                  position={{ lat: parsedLat, lng: parsedLng }}
+                  draggable
+                  onDragEnd={(e) => {
+                    if (e.latLng) {
+                      handleMapPinUpdate(e.latLng.lat(), e.latLng.lng());
+                    }
+                  }}
+                />
+              )}
+            </GoogleMap>
+          </div>
+
+          {hasMarker && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded-md border border-gray-200">
+              <span>
+                Pinned coordinates: <strong>{parsedLat}, {parsedLng}</strong>
+              </span>
+              {location.googleMapLocation && (
+                <a
+                  href={location.googleMapLocation}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
+                >
+                  Open in Google Maps <FaExternalLinkAlt className="text-[10px]" />
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
     </div>
+  );
+};
+
+const LocationStep = (props) => {
+  if (!GOOGLE_MAPS_API_KEY) {
+    return <LocationStepContent {...props} mapsLoaded={false} mapsLoadError={null} />;
+  }
+
+  return (
+    <GoogleMapsProvider>
+      {({ isLoaded, loadError }) => (
+        <LocationStepContent {...props} mapsLoaded={isLoaded} mapsLoadError={loadError} />
+      )}
+    </GoogleMapsProvider>
   );
 };
 
