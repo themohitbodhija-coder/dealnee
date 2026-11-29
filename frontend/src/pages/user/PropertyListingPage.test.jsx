@@ -107,3 +107,71 @@ test('stale responses cannot overwrite a newer selection and reselecting the act
   expect(container.querySelector('[data-testid="listing"]').textContent).toBe('Office');
   expect(container.querySelector('[aria-label="Property results"]').getAttribute('aria-busy')).toBe('false');
 });
+
+test('selects Google Places suggestion for location and maps parsed city and locality', async () => {
+  jest.useFakeTimers();
+  const fetchFields = jest.fn().mockResolvedValue(undefined);
+  const mockPlace = {
+    displayName: 'Patia',
+    formattedAddress: 'Patia, Bhubaneswar, Odisha 751024, India',
+    addressComponents: [
+      { types: ['sublocality_level_1', 'sublocality'], longText: 'Patia' },
+      { types: ['locality'], longText: 'Bhubaneswar' },
+      { types: ['administrative_area_level_1'], longText: 'Odisha' },
+    ],
+    fetchFields,
+  };
+  const fetchAutocompleteSuggestions = jest.fn().mockResolvedValue({
+    suggestions: [
+      {
+        placePrediction: {
+          placeId: 'place-patia',
+          text: { text: 'Patia, Bhubaneswar, Odisha, India' },
+          mainText: { text: 'Patia' },
+          secondaryText: { text: 'Bhubaneswar, Odisha, India' },
+          toPlace: () => mockPlace,
+        },
+      },
+    ],
+  });
+  window.google = {
+    maps: {
+      places: {
+        AutocompleteSessionToken: jest.fn(),
+        AutocompleteSuggestion: { fetchAutocompleteSuggestions },
+      },
+    },
+  };
+
+  try {
+    await render();
+    fill('location', 'Patia');
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
+    expect(fetchAutocompleteSuggestions).toHaveBeenCalledWith(
+      expect.objectContaining({ input: 'Patia', includedRegionCodes: ['in'] })
+    );
+
+    const suggestionBtn = [...container.querySelectorAll('ul button')].find(btn =>
+      btn.textContent.includes('Patia')
+    );
+    expect(suggestionBtn).toBeTruthy();
+
+    await act(async () => {
+      suggestionBtn.click();
+      await Promise.resolve();
+    });
+
+    expect(fetchFields).toHaveBeenCalled();
+    expect(container.querySelector('[name="location"]').value).toBe('Bhubaneswar');
+    expect(container.querySelector('[name="locality"]').value).toBe('Patia');
+
+    await apply();
+    expect(lastQuery()).toMatchObject({ location: 'Bhubaneswar', locality: 'Patia' });
+  } finally {
+    delete window.google;
+    jest.useRealTimers();
+  }
+});
