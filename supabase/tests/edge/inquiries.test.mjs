@@ -67,7 +67,8 @@ test('listing submissions send catalog details and a stable event ID to BhumiCRM
     } },
     bhumiWebhookSecret: 'test-secret',
     sendBhumiRequest: async (url, options) => {
-      assert.equal(url, 'https://bhumicrm.com/api/v1/lead-webhook');
+      assert.equal(url, 'https://www.bhumicrm.com/api/v1/lead-webhook');
+      assert.equal(options.redirect, 'error');
       assert.equal(options.headers['x-webhook-secret'], 'test-secret');
       delivered.push(JSON.parse(options.body));
       return Response.json({ success: true, id: 'crm-lead-test' });

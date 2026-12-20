@@ -1,4 +1,4 @@
-const endpoint = 'https://bhumicrm.com/api/v1/lead-webhook';
+const endpoint = 'https://www.bhumicrm.com/api/v1/lead-webhook';
 const companyId = 'e65730ab-1aaf-4486-a6cc-f5e496d51a7c';
 const listingOrigin = 'https://www.dealinee.com';
 const squareFeetPerUnit = { sq_ft: 1, sq_m: 10.7639104167, sq_yards: 9, acres: 43560 };
