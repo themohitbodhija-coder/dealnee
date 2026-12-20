@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaInfo, FaTimes } from 'react-icons/fa';
 import {
   AMENITIES,
-  BUY_SUBCATEGORIES,
   FACILITIES,
   FURNISHING_STATUS,
   AREA_UNITS,
@@ -10,6 +9,7 @@ import {
   getDisplayLabel,
   isBuyProperty,
   isRentalProperty,
+  hasRentalAreaAndBalcony,
   isCommercialProperty,
   isResaleVilla,
   isCommercialLease,
@@ -33,13 +33,14 @@ import {
 
 import AmenityIcons from '../../../components/icons/AmenityIcons';
 import { getDefaultFurnishingItemsForStatus } from '../../../utils/propertyFormUtils';
+import { usesProjectUnitDetails } from '../../../utils/projectUnits';
 import PriceWordBadge from '../../common/PriceWordBadge';
 
 import {
-  calculateResalePlotPrice, ELECTRIFICATION, isPlotAmenity, PLOT_DIMENSIONS, RESALE_PLOT_DIMENSIONS,
+  calculateResalePlotPrice, ELECTRIFICATION, isPlotAmenity, RESALE_PLOT_DIMENSIONS,
 } from '../../../utils/plotDetails';
 
-const PlotNumberInput = ({ field, label, value, onChange, error, readOnly = false, required = false }) => {
+const NumberInput = ({ field, label, value, onChange, error, step = 'any', readOnly = false, required = false }) => {
   const isPriceField = field === 'price' || field === 'pricePerSqft';
   return (
     <div>
@@ -50,7 +51,7 @@ const PlotNumberInput = ({ field, label, value, onChange, error, readOnly = fals
         id={field}
         type="number"
         min="0"
-        step="any"
+        step={step}
         value={value ?? ''}
         onChange={onChange}
         readOnly={readOnly}
@@ -85,6 +86,8 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
   const [showErrorModal, setShowErrorModal] = useState(false);
   const { propertyType, subcategory, category } = formData.basicInfo;
   const { propertyDetails, resaleInfo, rentalInfo, commercialDetails } = formData;
+  const showRentalAreaAndBalcony = hasRentalAreaAndBalcony(subcategory);
+  const areaLabel = showRentalAreaAndBalcony ? 'Super Built-up Area' : 'Built-up Area';
   const selectedAmenities = new Set(propertyDetails.amenities ?? []);
   const normalizedCategory = (category || '').toString().trim().toUpperCase().replace(/[-\s]+/g, '_');
   const normalizedSubcategory = (subcategory || '').toString().trim().toUpperCase().replace(/[-\s]+/g, '_');
@@ -93,8 +96,6 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
   const isNewProjectPlot = propertyType === 'BUY' && subcategory === 'NEW_PROJECT_PLOT';
   const isResalePlot = propertyType === 'BUY' && subcategory === 'RESALE_PLOT';
   const isPlot = isNewProjectPlot || isResalePlot;
-  const plotDimensions = isResalePlot ? RESALE_PLOT_DIMENSIONS : PLOT_DIMENSIONS;
-  const dimensionsSection = isResalePlot ? 'resaleInfo' : 'newProjectInfo';
   const shouldShowCommonFields = isBuyProperty(propertyType) || isRentalProperty(propertyType) || isNewProjectSelection;
   const shouldShowResaleFields = isResaleSelection && !isNewProjectSelection;
   const isCommercialBuy = isCommercialProperty(propertyType);
@@ -241,15 +242,15 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
       {isPlot && (
         <div className="bg-purple-50 p-6 rounded-lg border border-purple-200 space-y-4">
           <h3 className="text-lg font-semibold text-purple-900">Plot Details</h3>
-          <PlotNumberInput field="area" label={isResalePlot ? 'Plot Area (sq ft)' : 'Plot Area'} required
+          <NumberInput field="area" label={isResalePlot ? 'Plot Area (sq ft)' : 'Plot Area'} required
             value={propertyDetails.area} error={errors.area}
             onChange={(event) => handleFieldChange('propertyDetails', 'area', event.target.value)} />
           {isResalePlot ? (
             <>
-              <PlotNumberInput field="pricePerSqft" label="Price per sq ft (₹)" required
+              <NumberInput field="pricePerSqft" label="Price per sq ft (₹)" required
                 value={resaleInfo.pricePerSqft} error={errors.pricePerSqft}
                 onChange={(event) => handleFieldChange('resaleInfo', 'pricePerSqft', event.target.value)} />
-              <PlotNumberInput field="price" label="Total Price (₹)"
+              <NumberInput field="price" label="Total Price (₹)"
                 value={calculateResalePlotPrice(propertyDetails.area, resaleInfo.pricePerSqft)}
                 error={errors.price} readOnly />
             </>
@@ -264,20 +265,22 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
                 </select>
                 {errors.areaUnit && <p className="text-red-500 text-xs mt-1">{errors.areaUnit}</p>}
               </div>
-              <PlotNumberInput field="price" label="Price (₹)" required value={propertyDetails.price} error={errors.price}
+              <NumberInput field="price" label="Price (₹)" required value={propertyDetails.price} error={errors.price}
                 onChange={(event) => handleFieldChange('propertyDetails', 'price', event.target.value)} />
             </>
           )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {plotDimensions.map(([field, label]) => (
-              <PlotNumberInput key={field} field={field} label={label}
-                value={formData[dimensionsSection][field]} error={errors[field]}
-                onChange={(event) => handleFieldChange(dimensionsSection, field, event.target.value)} />
-            ))}
-          </div>
+          {isResalePlot && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {RESALE_PLOT_DIMENSIONS.map(([field, label]) => (
+                <NumberInput key={field} field={field} label={label}
+                  value={resaleInfo[field]} error={errors[field]}
+                  onChange={(event) => handleFieldChange('resaleInfo', field, event.target.value)} />
+              ))}
+            </div>
+          )}
         </div>
       )}
-      {shouldShowCommonFields && !isPlot && subcategory !== BUY_SUBCATEGORIES.NEW_PROJECT_APARTMENT && (
+      {shouldShowCommonFields && !isPlot && !usesProjectUnitDetails(subcategory) && (
         <div className="bg-gradient-to-br from-purple-50 to-indigo-50 p-6 rounded-lg border border-purple-200 mb-6">
           <h3 className="text-lg font-semibold text-purple-900 mb-4">📋 Basic Property Details</h3>
 
@@ -306,7 +309,7 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
 
           <div className="mb-4">
             <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Built-up Area
+              {areaLabel}
             </label>
             <input
               type="number"
@@ -320,7 +323,7 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
             {errors.area && <p className="text-red-500 text-xs mt-1">{errors.area}</p>}
           </div>
 
-          {(isResaleVilla(subcategory) || subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_VILLA) && (
+          {isResaleVilla(subcategory) && (
             <div className="mb-4">
               <label htmlFor="property-plot-area" className="block text-sm font-semibold text-gray-700 mb-2">Plot Area</label>
               <input id="property-plot-area" type="number" min="1" step="any" value={propertyDetails.plotArea ?? ''}
@@ -330,7 +333,7 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
           )}
           {/* Area Unit */}
           <div className="mb-4">
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Built-up Area Unit</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">{areaLabel} Unit</label>
             <select
               value={propertyDetails.areaUnit}
               onChange={(e) => handleFieldChange('propertyDetails', 'areaUnit', e.target.value)}
@@ -346,6 +349,18 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
             </select>
             {errors.areaUnit && <p className="text-red-500 text-xs mt-1">{errors.areaUnit}</p>}
           </div>
+
+          {showRentalAreaAndBalcony && (
+            <div className="mb-4">
+              <NumberInput
+                field="rental-carpet-area"
+                label="Carpet Area (sq ft)"
+                value={rentalInfo.carpetArea}
+                onChange={(e) => handleFieldChange('rentalInfo', 'carpetArea', e.target.value)}
+                error={errors.carpetArea}
+              />
+            </div>
+          )}
 
           {/* Bedrooms & Bathrooms */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -382,6 +397,16 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
                 />
                 {errors.bathrooms && <p className="text-red-500 text-xs mt-1">{errors.bathrooms}</p>}
               </div>
+              {showRentalAreaAndBalcony && (
+                <NumberInput
+                  field="rental-balcony"
+                  label="Balcony (count)"
+                  value={rentalInfo.balcony}
+                  step="1"
+                  onChange={(e) => handleFieldChange('rentalInfo', 'balcony', e.target.value)}
+                  error={errors.balcony}
+                />
+              )}
           </div>
         </div>
       )}
@@ -821,7 +846,7 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
       {isPlot && (
         <div className="space-y-4">
           <h3 className="text-lg font-semibold text-gray-800">Plot Facilities</h3>
-          <PlotNumberInput field="roadWidth" label="Facing Road Width (ft)"
+          <NumberInput field="roadWidth" label="Facing Road Width (ft)"
             value={formData.location.roadWidth} error={errors.roadWidth}
             onChange={(event) => handleFieldChange('location', 'roadWidth', event.target.value)} />
           <label className="flex items-center gap-2">

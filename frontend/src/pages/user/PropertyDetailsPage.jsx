@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { propertyService } from '../../services/api';
+import { inquiryService, propertyService } from '../../services/api';
 import { FaMapMarkerAlt, FaBed, FaBath, FaRuler, FaPhone, FaWhatsapp, FaArrowLeft, FaCheckCircle, FaTag, FaInfo } from 'react-icons/fa';
 import './PropertyDetailsPage.css';
 import { getWhatsAppUrl } from '../../utils/whatsapp';
+import ListingInquiryDialog from '../../components/user/ListingInquiryDialog';
 import ImageLightbox from '../../components/user/ImageLightbox';
 import { getUnitBhk, isApartmentProject } from '../../utils/projectUnits';
 import { getImageUrl } from '../../utils/imageUrl';
@@ -13,11 +14,15 @@ import { PREMIUM_AMENITY_LABELS } from '../../constants/premiumAmenities';
 import { getFurnishingItemDisplayLabels, getPropertyRoomStats, getPropertyLocationLabel } from '../../utils/propertyFormUtils';
 
 import {
-  ELECTRIFICATION, getPlotFacingLabel, getPlotResaleInfo, getResalePlotAreaInSquareFeet, isPlotAmenity, isPlotOutdoorFeature,
+  calculatePlotPrice, ELECTRIFICATION, getPlotFacingLabel, getPlotResaleInfo, getResalePlotAreaInSquareFeet, isPlotAmenity, isPlotOutdoorFeature,
   isPositivePlotNumber, isResidentialPlot, PLOT_DIMENSIONS, PLOT_FACILITIES, RESALE_PLOT_DIMENSIONS,
 } from '../../utils/plotDetails';
 
-const displayNumber = value => value == null || !Number.isFinite(Number(value)) ? 'N/A' : Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const displayNumber = (value, truncate = false) => {
+  const number = Number(value);
+  if (value == null || !Number.isFinite(number)) return 'N/A';
+  return (truncate ? Math.trunc(number) : number).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+};
 
 const readableLabel = value => String(getDisplayLabel(value) || '').replace(/_/g, ' ').replace(/\b\w+/g, word => word[0].toUpperCase() + word.slice(1).toLowerCase());
 const compactPrice = value => {
@@ -35,6 +40,7 @@ const PropertyDetailsPage = () => {
   const [loading, setLoading] = useState(true);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showLightbox, setShowLightbox] = useState(false);
+  const [inquiryOpen, setInquiryOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const touchStart = useRef(null);
   useEffect(() => {
@@ -43,6 +49,7 @@ const PropertyDetailsPage = () => {
     setProperty(null);
     setCurrentImageIndex(0);
     setShowLightbox(false);
+    setInquiryOpen(false);
     const fetchProperty = async () => {
       try {
         const response = await propertyService.getById(id);
@@ -114,6 +121,9 @@ const PropertyDetailsPage = () => {
   const showRentalDetails = isRentalProperty && (Object.keys(rentalInfo).length > 0 || Boolean(furnishingStatus));
   const showResaleDetails = (isResalePlot || (!isPlot && isResaleProperty)) && hasResaleData;
   const showProjectDetails = !isResalePlot && isNewProjectProperty && (Object.keys(projectInfo).length > 0 || Object.keys(projectPricing).length > 0);
+  const isSuperBuiltUpArea = !isPlot && showProjectDetails && isApartmentProject(property.subcategory);
+  const keyArea = isPlot ? plotArea : property.area;
+  const keyAreaLabel = isPlot ? 'Plot area' : isSuperBuiltUpArea ? 'Super built-up area' : 'Built-up area';
   const furnishingItemValues = property.furnishingItems
     || property.propertyDetails?.furnishingItems
     || rentalInfo.furnishingItems
@@ -127,6 +137,14 @@ const PropertyDetailsPage = () => {
   const phoneHref = `tel:${String(phone).replace(/[^+\d]/g, '')}`;
   const displayTitle = (isApartmentProject(property.subcategory) && projectInfo.projectName) ? projectInfo.projectName : (property.title || projectInfo.projectName || '');
   const whatsappHref = getWhatsAppUrl({ title: displayTitle, propertyPath: `/property/${encodeURIComponent(id)}` });
+  const supportsListingInquiry = Boolean(inquiryService?.createListing);
+  const inquiryAction = (extraClass = '') => supportsListingInquiry ? (
+    <button type="button" className={`property-primary${extraClass}`} onClick={() => setInquiryOpen(true)}>Ask Inquiry</button>
+  ) : (
+    <a className={`property-primary${extraClass}`} href={whatsappHref} target="_blank" rel="noopener noreferrer">
+      Ask on WhatsApp <FaWhatsapp aria-hidden="true" />
+    </a>
+  );
   const configurations = [...new Set(Object.keys(projectPricing.unitConfigurations || {}).map(getUnitBhk).filter(Boolean))];
   const changeImage = direction => setCurrentImageIndex(index => (index + direction + images.length) % images.length);
 
@@ -152,7 +170,7 @@ const PropertyDetailsPage = () => {
               <p className="property-eyebrow">{isRentalProperty ? 'Monthly rent' : showProjectDetails ? 'Starting price' : 'Price'}</p>
               <p className="property-price">{compactPrice(property.price)}{isRentalProperty && <small> / month</small>}</p>
               {Number(property.price) > 0 && <p className="property-full-price">₹{displayNumber(property.price)}</p>}
-              <a className="property-primary property-heading-inquiry" href={whatsappHref} target="_blank" rel="noopener noreferrer">Ask on WhatsApp <FaWhatsapp aria-hidden="true" /></a>
+              {inquiryAction(' property-heading-inquiry')}
             </div>
           </header>
 
@@ -187,7 +205,12 @@ const PropertyDetailsPage = () => {
             <section className="property-facts" aria-label="Key property facts">
               {!isPlot && configurations.length > 0 ? <div><FaBed aria-hidden="true" /><p><strong>{configurations.join(', ')} BHK</strong><span>Configuration</span></p></div> : !isPlot && typeof bedrooms === 'number' && bedrooms > 0 && <div><FaBed aria-hidden="true" /><p><strong>{bedrooms} Bedrooms</strong><span>Bedrooms</span></p></div>}
               {!isPlot && typeof bathrooms === 'number' && bathrooms > 0 && <div><FaBath aria-hidden="true" /><p><strong>{bathrooms} Bathrooms</strong><span>Bathrooms</span></p></div>}
-              {(isPlot ? plotArea : property.area) > 0 && <div><FaRuler aria-hidden="true" /><p><strong>{displayNumber(isPlot ? plotArea : property.area)} {areaUnit}</strong><span>{isPlot ? 'Plot area' : showProjectDetails && isApartmentProject(property.subcategory) ? 'Super built-up area' : 'Built-up area'}</span></p></div>}
+              {keyArea > 0 && (
+                <div>
+                  <FaRuler aria-hidden="true" />
+                  <p><strong>{displayNumber(keyArea, isSuperBuiltUpArea)} {areaUnit}</strong><span>{keyAreaLabel}</span></p>
+                </div>
+              )}
             </section>
             <nav className="property-section-nav" aria-label="Property sections">
               <a href="#property-overview">Overview</a>
@@ -326,10 +349,28 @@ const PropertyDetailsPage = () => {
                       <div key={code} className="min-w-0 col-span-2 border rounded-lg p-4 bg-gray-50">
                         <h3 className="font-semibold mb-2">Unit {index + 1} · {getUnitBhk(code)} BHK</h3>
                         {[...(!isApartmentProject(property.subcategory) ? [['landArea', 'Land Area']] : []), ['bedrooms', 'Bedrooms'], ['bathrooms', 'Bathrooms'], ['superBuildUpArea', 'Super Built-up Area'], ['carpetArea', 'Carpet Area'], ['price', 'Price']].map(([field, label]) => unit[field] != null && unit[field] !== '' && (
-                          <p key={field} className="text-sm"><span className="text-gray-600">{label}: </span>{field === 'price' ? `₹${displayNumber(unit[field])}` : `${displayNumber(unit[field])}${field.includes('Area') ? ` ${areaUnit || ''}` : ''}`}</p>
+                          <p key={field} className="text-sm">
+                            <span className="text-gray-600">{label}: </span>
+                            {field === 'price' && '₹'}
+                            {displayNumber(unit[field], field === 'superBuildUpArea')}
+                            {field.includes('Area') && ` ${areaUnit || ''}`}
+                          </p>
                         ))}
                       </div>
                     ))}
+                    {isPlot && projectPricing.plotSizes?.length > 0 && (
+                      <div className="col-span-full">
+                        <h3 className="mb-2 font-semibold">Available Plot Sizes</h3>
+                        <ul className="divide-y rounded-lg border px-4">
+                          {projectPricing.plotSizes.map((size, index) => (
+                            <li key={index} className="flex justify-between gap-4 py-3">
+                              <span>{Number(size).toLocaleString('en-IN', { maximumFractionDigits: 4 })} sq ft</span>
+                              <strong>₹{displayNumber(calculatePlotPrice(size, projectPricing.pricePerSqft))}</strong>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {projectPricing.startingPrice && (
                       <div>
                         <p className="text-gray-600 text-sm">Starting Price</p>
@@ -345,7 +386,7 @@ const PropertyDetailsPage = () => {
                     {projectPricing.pricePerSqft && (
                       <div>
                         <p className="text-gray-600 text-sm">Price Per Sq.Ft</p>
-                        <p className="text-gray-800 font-semibold">₹{displayNumber(projectPricing.pricePerSqft)}</p><p className="text-xs text-gray-500 mt-1">Area basis not specified; confirm with agent.</p>
+                        <p className="text-gray-800 font-semibold">₹{displayNumber(projectPricing.pricePerSqft)}</p>{!isPlot && <p className="text-xs text-gray-500 mt-1">Area basis not specified; confirm with agent.</p>}
                       </div>
                     )}
                   </div>
@@ -651,7 +692,7 @@ const PropertyDetailsPage = () => {
                 <span className="property-agent-icon"><FaPhone aria-hidden="true" /></span>
                 <div><h2>{property.contact?.name || 'Dealinee Estate'}</h2><p>Contact our property team</p></div>
               </div>
-              <a className="property-primary" href={whatsappHref} target="_blank" rel="noopener noreferrer">Ask on WhatsApp <FaWhatsapp aria-hidden="true" /></a>
+              {inquiryAction()}
               <a href={phoneHref} className="property-secondary"><FaPhone aria-hidden="true" /> Call {phone}</a>
               <a className="property-email" href={`mailto:${email}`}>{email}</a>
             </div>
@@ -661,9 +702,20 @@ const PropertyDetailsPage = () => {
 
       <div className="property-mobile-contact" aria-label="Property contact actions">
         <a href={phoneHref} className="property-secondary"><FaPhone aria-hidden="true" /> Call</a>
-        <a className="property-primary" href={whatsappHref} target="_blank" rel="noopener noreferrer">Ask on WhatsApp <FaWhatsapp aria-hidden="true" /></a>
+        {inquiryAction()}
       </div>
 
+
+      {supportsListingInquiry && (
+        <ListingInquiryDialog
+          key={id}
+          propertyId={id}
+          title={displayTitle}
+          whatsappHref={whatsappHref}
+          open={inquiryOpen}
+          onClose={() => setInquiryOpen(false)}
+        />
+      )}
 
       {/* Image Lightbox */}
       {showLightbox && images.length > 0 && (

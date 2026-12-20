@@ -13,6 +13,7 @@ import {
 } from '../../../reducers/propertyFormReducer';
 
 import { BHK_OPTIONS, getUnitBhk, getUnitBedrooms, isApartmentProject, areaInSquareFeet } from '../../../utils/projectUnits';
+import { calculatePlotPrice } from '../../../utils/plotDetails';
 import PriceWordBadge from '../../common/PriceWordBadge';
 
 const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
@@ -22,7 +23,8 @@ const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
   const isPlot = formData.basicInfo.subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_PLOT;
   const isApartment = isApartmentProject(formData.basicInfo.subcategory);
   const projectErrors = errors.newProjectInfo || {};
-  const pricingErrors = errors.projectPricing || {};
+  const pricingErrors = errors.projectPricing || errors;
+  const plotSizes = projectPricing.plotSizes || [];
   const unitErrors = errors.unitConfigurations || {};
 
   // Show error modal when errors change
@@ -345,6 +347,44 @@ const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
             )}
           </div>
         </div>
+        {isPlot && (
+          <section aria-labelledby="plot-sizes-heading" className="space-y-3">
+            <h4 id="plot-sizes-heading" className="font-semibold text-purple-900">Available Plot Sizes</h4>
+            {plotSizes.map((size, index) => {
+              const price = calculatePlotPrice(size, projectPricing.pricePerSqft);
+              return (
+                <div key={index} className="grid items-end gap-3 rounded-lg border border-purple-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto]">
+                  <label className="block text-sm font-semibold text-gray-700">
+                    Plot size {index + 1} (sq ft)
+                    <input
+                      type="number"
+                      min="0.0001"
+                      step="0.0001"
+                      placeholder="e.g., 1500"
+                      value={size}
+                      onChange={event => handlePricingFieldChange('plotSizes', plotSizes.map((entry, i) => i === index ? event.target.value : entry))}
+                      className="mt-1 w-full rounded-lg border border-gray-300 px-4 py-3"
+                    />
+                  </label>
+                  <div className="text-sm">
+                    <p className="font-semibold text-gray-700">Calculated price</p>
+                    <output className="block py-3 font-medium">{price ? `₹${Number(price).toLocaleString('en-IN')}` : '—'}</output>
+                  </div>
+                  <button type="button" aria-label={`Remove plot size ${index + 1}`}
+                    className="justify-self-start px-3 py-3 text-sm font-semibold text-red-700"
+                    onClick={() => handlePricingFieldChange('plotSizes', plotSizes.filter((_, i) => i !== index))}>
+                    Remove
+                  </button>
+                </div>
+              );
+            })}
+            {pricingErrors.plotSizes && <p role="alert" className="text-sm text-red-600">{pricingErrors.plotSizes}</p>}
+            <button type="button" className="rounded-lg bg-purple-700 px-4 py-3 text-sm font-semibold text-white"
+              onClick={() => handlePricingFieldChange('plotSizes', [...plotSizes, ''])}>
+              Add Plot Size
+            </button>
+          </section>
+        )}
       </div>
 
       {/* Unit Configurations */}
@@ -365,13 +405,13 @@ const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
               [code]: { bedrooms: String(Math.floor(Number(selectedBhk))), bathrooms: '', landArea: '', superBuildUpArea: '', carpetArea: '', price: '' } });
           }}>Add Unit</button>
         </div>
-        <p className="text-sm text-gray-600 mb-4">Add each configuration separately. You can add multiple units with the same BHK.{!isApartment && ' Areas use the area unit selected in step 4.'}</p>
-        {isApartment && <div className="mb-4">
-          <label htmlFor="apartment-area-unit" className="block text-sm font-semibold mb-2">Unit Area Unit</label>
-          <select id="apartment-area-unit" value={formData.propertyDetails.areaUnit} onChange={e => dispatch(createFieldUpdateAction('propertyDetails', 'areaUnit', e.target.value))} className="px-4 py-3 border rounded-lg">
+        <p className="text-sm text-gray-600 mb-4">Add each configuration separately. You can add multiple units with the same BHK.</p>
+        <div className="mb-4">
+          <label htmlFor="project-unit-area" className="block text-sm font-semibold mb-2">Unit Area Unit</label>
+          <select id="project-unit-area" value={formData.propertyDetails.areaUnit} onChange={e => dispatch(createFieldUpdateAction('propertyDetails', 'areaUnit', e.target.value))} className="px-4 py-3 border rounded-lg">
             {AREA_UNITS.map(unit => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
           </select>
-        </div>}
+        </div>
         <div className="space-y-6">
           {Object.entries(projectPricing.unitConfigurations || {}).filter(([, unit]) => unit && Object.values(unit).some(value => value !== '' && value != null)).map(([code, unit]) => (
             <div key={code} className="bg-white p-4 rounded-lg border border-gray-300">

@@ -225,7 +225,7 @@ export const OWNERSHIP_TYPES_DISPLAY = {
 
 // ==================== FURNISHING ITEMS ====================
 export const FURNISHING_ITEMS = [
-  { id: 'ac', label: 'AC' },
+  { id: 'ac', label: 'Air Conditioning (AC)' },
   { id: 'modular_kitchen', label: 'Modular Kitchen' },
   { id: 'wardrobe', label: 'Wardrobe' },
   { id: 'sofa', label: 'Sofa' },
@@ -233,8 +233,18 @@ export const FURNISHING_ITEMS = [
   { id: 'tv_unit', label: 'TV Unit' },
   { id: 'geyser', label: 'Geyser' },
   { id: 'false_ceiling', label: 'False Ceiling' },
-  { id: 'premium_lighting', label: 'Premium Lighting' },
-  { id: 'dining_area', label: 'Dining Area' },
+  { id: 'mattress', label: 'Mattress' },
+  { id: 'dining_table_and_chairs', label: 'Dining Table & Chairs' },
+  { id: 'study_desk_and_chair', label: 'Study Desk & Chair' },
+  { id: 'refrigerator', label: 'Refrigerator' },
+  { id: 'washing_machine', label: 'Washing Machine' },
+  { id: 'television', label: 'Television' },
+  { id: 'microwave', label: 'Microwave' },
+  { id: 'water_purifier', label: 'Water Purifier' },
+  { id: 'kitchen_chimney', label: 'Kitchen Chimney' },
+  { id: 'cooktop', label: 'Cooktop' },
+  { id: 'ceiling_fans', label: 'Ceiling Fans' },
+  { id: 'curtains_and_blinds', label: 'Curtains & Blinds' },
 ];
 
 // ==================== OUTDOOR FEATURES ====================
@@ -530,6 +540,9 @@ export const isRentalFlat = (subcategory) => {
 export const isRentalVilla = (subcategory) => {
   return subcategory === RENT_SUBCATEGORIES.RENTAL_VILLA;
 };
+
+export const hasRentalAreaAndBalcony = (subcategory) =>
+  isRentalFlat(subcategory) || isRentalVilla(subcategory);
 
 /**
  * Check if it's a rental individual floor

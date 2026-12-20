@@ -162,6 +162,8 @@ const propertySchema = new mongoose.Schema(
 
     // Rental Info (for RENT properties)
     rentalInfo: {
+      carpetArea: Number,
+      balcony: Number,
       furnishingStatus: String,
       monthlyRent: Number,
       securityDeposit: Number,
@@ -232,6 +234,7 @@ const propertySchema = new mongoose.Schema(
       startingPrice: Number,
       priceRange: String,
       pricePerSqft: Number,
+      plotSizes: { type: [Number], default: undefined },
       unitConfigurations: {
         type: Map,
         of: new mongoose.Schema({

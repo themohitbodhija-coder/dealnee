@@ -53,6 +53,7 @@ export const INITIAL_FORM_STATE = {
     startingPrice: '',
     priceRange: '',
     pricePerSqft: '',
+    plotSizes: [],
     unitConfigurations: {
       bhk2: {
         superBuildUpArea: '',
@@ -166,6 +167,8 @@ export const INITIAL_FORM_STATE = {
   },
   // ========== RENTAL FIELDS ==========
   rentalInfo: {
+    carpetArea: '',
+    balcony: '',
     monthlyRent: '',
     securityDeposit: '',
     maintenanceCharges: '',

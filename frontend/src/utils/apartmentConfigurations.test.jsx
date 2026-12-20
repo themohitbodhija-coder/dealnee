@@ -115,7 +115,7 @@ test('apartment form and review omit land area; villa fields and resale/rental b
   expect(review).not.toContain('Land Area');
   const villa = fixture('NEW_PROJECT_VILLA');
   expect(renderToStaticMarkup(<ProjectDetailsStep formData={villa} dispatch={() => {}} />)).toContain('Land Area');
-  for (const subtype of ['NEW_PROJECT_VILLA', 'RESALE_FLAT', 'RENTAL_FLAT']) {
+  for (const subtype of ['RESALE_FLAT', 'RENTAL_FLAT']) {
     const form = fixture(subtype);
     if (subtype === 'RENTAL_FLAT') form.basicInfo.propertyType = 'RENT';
     expect(renderToStaticMarkup(<PropertyDetailsStep formData={form} dispatch={() => {}} />)).toContain('Basic Property Details');

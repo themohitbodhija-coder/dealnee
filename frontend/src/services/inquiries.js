@@ -6,16 +6,18 @@ export function createInquiryService(getClient, apiError) {
     if (error) throw apiError(error);
     return data;
   };
+  async function create(body) {
+    const {data,error}=await getClient().functions.invoke('submit-inquiry',{body});
+    if (error) {
+      let detail; try { detail=await error.context?.json(); } catch (_) { /* Network/provider error. */ }
+      throw apiError({status:error.context?.status || 503,message:detail?.error || 'Unable to send your inquiry. Please try again.'});
+    }
+    if (!data?.accepted || !data.reference) throw apiError({status:503,message:'Unable to confirm your inquiry. Please try again.'});
+    return {data:{accepted:true,reference:data.reference}};
+  }
   return {
-    async create(body) {
-      const {data,error}=await getClient().functions.invoke('submit-inquiry',{body});
-      if (error) {
-        let detail; try { detail=await error.context?.json(); } catch (_) { /* Network/provider error. */ }
-        throw apiError({status:error.context?.status || 503,message:detail?.error || 'Unable to send your inquiry. Please try again.'});
-      }
-      if (!data?.accepted || !data.reference) throw apiError({status:503,message:'Unable to confirm your inquiry. Please try again.'});
-      return {data:{accepted:true,reference:data.reference}};
-    },
+    create,
+    createListing: body => create({ ...body, kind: 'listing' }),
     async getAll({page=1,limit=10,status}={}) {
       const result=await rpc('list_inquiries',{p_page:page,p_limit:limit,p_status:status || null});
       return {data:{...result,inquiries:result.inquiries.map(dto)}};

@@ -25,7 +25,7 @@ export const isPlotOutdoorFeature = id => id !== 'terrace';
 export const isPositivePlotNumber = value =>
   /^\d{1,10}(?:\.\d{1,4})?$/.test(String(value ?? '').trim()) && Number(value) > 0;
 
-export function calculateResalePlotPrice(area, rate) {
+export function calculatePlotPrice(area, rate) {
   if (!isPositivePlotNumber(area) || !isPositivePlotNumber(rate)) return '';
 
   // Multiply fixed-point values so half-paise amounts round consistently with PostgreSQL.
@@ -37,6 +37,8 @@ export function calculateResalePlotPrice(area, rate) {
   const digits = cents.toString().padStart(3, '0');
   return digits.slice(0, -2) + '.' + digits.slice(-2);
 }
+
+export const calculateResalePlotPrice = calculatePlotPrice;
 
 export const getPlotFacingLabel = direction => FACING_DIRECTION_DISPLAY[direction] ?? direction;
 

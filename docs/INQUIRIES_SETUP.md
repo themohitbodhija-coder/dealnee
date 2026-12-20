@@ -3,7 +3,8 @@
 The user removed CAPTCHA from scope on 10 November 2026. This supersedes CAPTCHA
 requirements for inquiries in the original migration plan. There is no widget,
 provider request, provider secret or CAPTCHA bypass switch in this implementation.
-General contact and property detail forms use the same component.
+General contact inquiries use the email and message form. Property listing
+inquiries use the BhumiCRM flow described below.
 
 ## Local contract
 
@@ -114,3 +115,17 @@ unused import in the parallel property workstream's `PropertyDetailsStep.jsx`;
 that shared release check must be rerun after integration. Deno executable, actual
 hosted Supabase gateway/Data API tests and real-browser end-to-end checks were not
 available/run in this workstream. No CAPTCHA provider integration is required.
+
+## Property listing inquiries and BhumiCRM
+
+Property pages in Supabase mode offer **Ask Inquiry**. The form sends the visitor's name,
+mobile number, and listing ID to the existing `submit-inquiry` Edge Function. The
+function loads the listing from the catalog and sends the contact and inventory
+details to BhumiCRM. The visitor sees **Continue on WhatsApp** after a CRM
+acknowledgment. Listing inquiries go directly to BhumiCRM.
+
+Set `APP_BHUMI_WEBHOOK_SECRET` as an Edge Function secret in the Supabase dashboard
+and deploy the updated `submit-inquiry` function before releasing the frontend.
+Use the webhook secret supplied by BhumiCRM. The company ID is set in
+`supabase/functions/_shared/bhumi-inquiry.mjs`. The existing allowed origins
+and inquiry rate limit settings still apply.

@@ -2,7 +2,8 @@ import {
   calculateResalePlotPrice, ELECTRIFICATION, getPlotResaleInfo, isPlotAmenity, isPlotOutdoorFeature, isResidentialPlot,
 } from './plotDetails';
 
-import { apartmentSummary, apartmentUnits, isApartmentProject } from './projectUnits';
+import { hasRentalAreaAndBalcony } from '../constants/propertyConstants';
+import { projectUnitSummary, apartmentUnits, isApartmentProject, usesProjectUnitDetails } from './projectUnits';
 
 const rules = {
   "resaleInfo": {
@@ -26,6 +27,8 @@ const rules = {
     "availableFrom": "date"
   },
   "rentalInfo": {
+    "carpetArea": "decimal",
+    "balcony": "integer",
     "monthlyRent": "money",
     "securityDeposit": "money0",
     "maintenanceCharges": "money0",
@@ -123,7 +126,7 @@ function details(source = {}, schema) {
   }));
 }
 export function propertyWritePayload(form, status = 'available') {
-  const basic=form.basicInfo||{}, common=isApartmentProject(basic.subcategory) ? {...form.propertyDetails,...apartmentSummary(form)} : form.propertyDetails||{}, rental=form.rentalInfo||{}, commercial=form.commercialDetails||{};
+  const basic=form.basicInfo||{}, common=usesProjectUnitDetails(basic.subcategory) ? {...form.propertyDetails,...projectUnitSummary(form)} : form.propertyDetails||{}, rental=form.rentalInfo||{}, commercial=form.commercialDetails||{};
   const isRent=basic.propertyType==='RENT', isCommercial=basic.propertyType==='COMMERCIAL';
   const isNew=basic.subcategory?.startsWith('NEW_PROJECT_'), isResale=basic.subcategory?.startsWith('RESALE_');
   const location=form.location||{};
@@ -161,12 +164,19 @@ export function propertyWritePayload(form, status = 'available') {
   if(isResale) payload.resaleInfo=resalePlot
     ? details(getPlotResaleInfo(form.resaleInfo),rules.resaleInfo)
     : omit(details(form.resaleInfo,rules.resaleInfo),['propertyAge','furnishingStatus','plotLength','plotWidth','frontageWidth']);
-  if(isRent) payload.rentalInfo=omit(details(rental,rules.rentalInfo),['monthlyRent','bedrooms','bathrooms','furnishingStatus']);
+  if(isRent) {
+    const aliases = ['monthlyRent', 'bedrooms', 'bathrooms', 'furnishingStatus'];
+    if (!hasRentalAreaAndBalcony(basic.subcategory)) aliases.push('carpetArea', 'balcony');
+    payload.rentalInfo = omit(details(rental, rules.rentalInfo), aliases);
+  }
   if(isCommercial) payload.commercialDetails=omit(details(commercial,rules.commercialDetails),['price','builtUpArea','propertyAge','furnishingType']);
   if(isNew) {
     payload.newProjectInfo=details(form.newProjectInfo,rules.newProjectInfo);
     const pricing = plot ? { ...form.projectPricing, unitConfigurations: undefined } : isApartmentProject(basic.subcategory) ? { ...form.projectPricing, unitConfigurations: apartmentUnits(form.projectPricing?.unitConfigurations) } : form.projectPricing;
     payload.projectPricing=details(pricing,rules.projectPricing);
+    if (plot && pricing.plotSizes?.length) {
+      payload.projectPricing.plotSizes = pricing.plotSizes.map(decimal);
+    }
   }
   return payload;
 }

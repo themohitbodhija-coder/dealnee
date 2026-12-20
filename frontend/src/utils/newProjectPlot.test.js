@@ -1,26 +1,28 @@
-import React from 'react';
+import React, { act, useReducer } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ProjectDetailsStep from '../components/admin/property-steps/ProjectDetailsStep';
 import { propertyWritePayload } from './propertyWritePayload';
 import { calculateResalePlotPrice, getResalePlotAreaInSquareFeet } from './plotDetails';
 import { validatePlotDetails, validateStep } from '../validation/propertyValidation';
 import PropertyDetailsStep from '../components/admin/property-steps/PropertyDetailsStep';
-import { INITIAL_FORM_STATE, initializePropertyFormState } from '../reducers/propertyFormReducer';
+import { INITIAL_FORM_STATE, initializePropertyFormState, propertyFormReducer } from '../reducers/propertyFormReducer';
 import { transformFormDataForSubmission, getPropertyRoomStats } from './propertyFormUtils';
 
-test('New Project Plot replaces room inputs with length and width and retains dimensions on edit', () => {
+test('New Project Plot hides length and width and preserves previously saved dimensions', () => {
   const form = initializePropertyFormState({
     ...INITIAL_FORM_STATE,
     basicInfo: { propertyType: 'BUY', category: 'NEW_PROJECT', subcategory: 'NEW_PROJECT_PLOT' },
     newProjectInfo: { plotLength: '40.5', plotWidth: '30' },
   });
   const html = renderToStaticMarkup(<PropertyDetailsStep formData={form} dispatch={() => {}} />);
-  expect(html).toContain('Length (ft)');
-  expect(html).toContain('Width (ft)');
+  expect(html).not.toContain('id="plotLength"');
+  expect(html).not.toContain('id="plotWidth"');
   expect(html).not.toContain('Bedrooms');
   expect(html).not.toContain('Bathrooms');
   const payload = transformFormDataForSubmission(form, 'qa');
   expect(payload.newProjectInfo).toMatchObject({ plotLength: 40.5, plotWidth: 30 });
+  expect(propertyWritePayload(form).newProjectInfo).toMatchObject({ plotLength: '40.5', plotWidth: '30' });
   const reopened = initializePropertyFormState({ ...form, newProjectInfo: payload.newProjectInfo });
   expect(reopened.newProjectInfo).toMatchObject({ plotLength: 40.5, plotWidth: 30 });
   expect(getPropertyRoomStats({ propertyType: 'BUY', subcategory: 'NEW_PROJECT_PLOT', bedrooms: 3, bathrooms: 2 })).toEqual({ bedrooms: 0, bathrooms: 0 });
@@ -40,17 +42,63 @@ test('New Project Plot has editable pricing without BHKs and leaves road width o
     ...INITIAL_FORM_STATE,
     basicInfo: { propertyType: 'BUY', category: 'NEW_PROJECT', subcategory: 'NEW_PROJECT_PLOT' },
     propertyDetails: { area: '1200', areaUnit: 'sq_ft', price: '3000000', facilities: ['electrification'] },
-    projectPricing: { pricePerSqft: '2500', unitConfigurations: { bhk2: { price: '3000000' } } },
+    projectPricing: { pricePerSqft: '2500', plotSizes: ['1500', '2000', '3000'], unitConfigurations: { bhk2: { price: '3000000' } } },
   });
   const html = renderToStaticMarkup(<ProjectDetailsStep formData={form} dispatch={() => {}} />);
   expect(html).not.toContain('Unit Configurations');
   expect(html).not.toContain('readOnly');
+  expect(html).toContain('₹37,50,000');
+  expect(html).toContain('₹50,00,000');
+  expect(html).toContain('₹75,00,000');
   expect(validateStep('project_details', form)).toEqual({});
   expect(propertyWritePayload(form)).toMatchObject({
-    facilities: ['electrification'], commonInfo: {}, projectPricing: { pricePerSqft: '2500' },
+    facilities: ['electrification'], commonInfo: {}, projectPricing: { pricePerSqft: '2500', plotSizes: ['1500', '2000', '3000'] },
   });
   expect(propertyWritePayload(form).projectPricing).not.toHaveProperty('unitConfigurations');
   expect(transformFormDataForSubmission(form, 'qa').projectPricing.unitConfigurations).toEqual({});
+  expect(transformFormDataForSubmission(form, 'qa').projectPricing.plotSizes).toEqual([1500, 2000, 3000]);
+  expect(validateStep('project_details', { ...form, projectPricing: { ...form.projectPricing, pricePerSqft: '' } }))
+    .toHaveProperty('pricePerSqft');
+  expect(validateStep('project_details', { ...form, projectPricing: { ...form.projectPricing, plotSizes: [''] } }))
+    .toHaveProperty('plotSizes');
+});
+
+test('adds, edits and removes plot sizes and recalculates prices when the rate changes', async () => {
+  const previous = global.IS_REACT_ACT_ENVIRONMENT;
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const form = initializePropertyFormState({
+    ...INITIAL_FORM_STATE,
+    basicInfo: { propertyType: 'BUY', category: 'NEW_PROJECT', subcategory: 'NEW_PROJECT_PLOT' },
+    projectPricing: { pricePerSqft: '2500', plotSizes: ['1500'] },
+  });
+  let currentForm;
+  function Steps() {
+    const [state, dispatch] = useReducer(propertyFormReducer, form);
+    currentForm = state;
+    return <ProjectDetailsStep formData={state} dispatch={dispatch} />;
+  }
+  const fill = (input, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    act(() => input.dispatchEvent(new Event('input', { bubbles: true })));
+  };
+  try {
+    await act(async () => root.render(<Steps />));
+    act(() => Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Add Plot Size').click());
+    fill(container.querySelectorAll('input[placeholder="e.g., 1500"]')[1], '2000');
+    expect(container.textContent).toContain('₹50,00,000');
+    fill(container.querySelector('#project-price-per-sq-ft'), '3000');
+    expect(container.textContent).toContain('₹60,00,000');
+    act(() => container.querySelector('[aria-label="Remove plot size 1"]').click());
+    expect(container.textContent).not.toContain('₹45,00,000');
+    expect(propertyWritePayload(currentForm).projectPricing).toMatchObject({ pricePerSqft: '3000', plotSizes: ['2000'] });
+    act(() => container.querySelector('[aria-label="Remove plot size 1"]').click());
+    expect(propertyWritePayload(currentForm).projectPricing).not.toHaveProperty('plotSizes');
+  } finally {
+    act(() => root.unmount());
+    global.IS_REACT_ACT_ENVIRONMENT = previous;
+  }
 });
 
 test('resale plot calculates the price and removes inherited housing fields from both save formats', () => {

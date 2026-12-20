@@ -49,10 +49,20 @@ describe('getDefaultFurnishingItemsForStatus', () => {
       'tv_unit',
       'geyser',
       'false_ceiling',
-      'premium_lighting',
-      'dining_area',
+      'mattress',
+      'dining_table_and_chairs',
+      'study_desk_and_chair',
+      'refrigerator',
+      'washing_machine',
+      'television',
+      'microwave',
+      'water_purifier',
+      'kitchen_chimney',
+      'cooktop',
+      'ceiling_fans',
+      'curtains_and_blinds',
     ]));
-    expect(items).toHaveLength(10);
+    expect(items).toHaveLength(20);
   });
 
   it('returns a practical semi-furnished default set', () => {
@@ -67,10 +77,11 @@ describe('getDefaultFurnishingItemsForStatus', () => {
     expect(getDefaultFurnishingItemsForStatus('UNKNOWN')).toEqual([]);
   });
 
-  it('maps furnishing item ids to readable labels', () => {
-    const labels = getFurnishingItemDisplayLabels(['ac', 'wardrobe', 'unknown']);
-
-    expect(labels).toEqual(['AC', 'Wardrobe', 'unknown']);
+  it('maps furnishing item ids to readable labels and hides retired options', () => {
+    const labels = getFurnishingItemDisplayLabels([
+      'ac', 'wardrobe', 'dining_area', 'premium_lighting', 'dining_table_and_chairs', 'unknown',
+    ]);
+    expect(labels).toEqual(['Air Conditioning (AC)', 'Wardrobe', 'Dining Table & Chairs', 'unknown']);
   });
 
   it('includes furnishing items in the submission payload', () => {

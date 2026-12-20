@@ -20,6 +20,8 @@
     "availableFrom": "date"
   },
   "rentalInfo": {
+    "carpetArea": "decimal",
+    "balcony": "integer",
     "monthlyRent": "money",
     "securityDeposit": "money0",
     "maintenanceCharges": "money0",

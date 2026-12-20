@@ -5,7 +5,8 @@ import ProjectDetailsStep from '../components/admin/property-steps/ProjectDetail
 import PropertyDetailsStep from '../components/admin/property-steps/PropertyDetailsStep';
 import { INITIAL_FORM_STATE, initializePropertyFormState, propertyFormReducer } from '../reducers/propertyFormReducer';
 import { propertyWritePayload } from './propertyWritePayload';
-import { validateUnitConfiguration, validateNewProjectInfo } from '../validation/propertyValidation';
+import { transformFormDataForSubmission } from './propertyFormUtils';
+import { validateCompleteForm, validateStep, validateUnitConfiguration, validateNewProjectInfo } from '../validation/propertyValidation';
 
 const fixture = () => initializePropertyFormState({
   ...INITIAL_FORM_STATE,
@@ -64,12 +65,39 @@ test('adds repeated configurations one by one from the 1–5 BHK dropdown and re
   }
 });
 
-test('step 4 renders villa plot area once beside the upper area inputs', () => {
-  for (const subcategory of ['NEW_PROJECT_VILLA', 'RESALE_VILLA']) {
-    const form = fixture();
-    form.basicInfo = { ...form.basicInfo, subcategory, category: subcategory === 'RESALE_VILLA' ? 'RESALE' : 'NEW_PROJECT' };
-    const html = renderToStaticMarkup(<PropertyDetailsStep formData={form} dispatch={() => {}} />);
-    expect(html.match(/id="property-plot-area"/g)).toHaveLength(1);
-    expect(html).not.toContain('Super Built-up Area');
-  }
+test('New Project Villa collects area in project details and leaves the basic details block to resale', () => {
+  const form = fixture();
+  const renderDetails = () => renderToStaticMarkup(<PropertyDetailsStep formData={form} dispatch={() => {}} />);
+  expect(renderDetails()).not.toContain('Basic Property Details');
+  expect(renderDetails()).not.toContain('id="property-plot-area"');
+  expect(validateStep('details', form)).toEqual({});
+  expect(validateStep('project_details', form).unitConfigurations).toHaveProperty('_form');
+
+  const project = renderToStaticMarkup(<ProjectDetailsStep formData={form} dispatch={() => {}} />);
+  expect(project).toContain('id="project-unit-area"');
+
+  form.basicInfo = { ...form.basicInfo, subcategory: 'RESALE_VILLA', category: 'RESALE' };
+  expect(renderDetails()).toContain('Basic Property Details');
+  expect(renderDetails().match(/id="property-plot-area"/g)).toHaveLength(1);
+  expect(validateStep('details', form)).toHaveProperty('price');
+});
+
+test('New Project Villa saves the representative unit through both write paths', () => {
+  const form = fixture();
+  form.newProjectInfo = { ...form.newProjectInfo, projectName: 'Villa Gardens', builderName: 'Villa Builders' };
+  form.propertyDetails = { ...form.propertyDetails, area: '999', areaUnit: 'sq_yards', price: '1', plotArea: '999' };
+  form.projectPricing = {
+    ...form.projectPricing,
+    startingPrice: '',
+    unitConfigurations: { bhk5: { ...unit, price: '9000000' }, bhk4: { ...unit, bedrooms: '4' } },
+  };
+
+  expect(validateStep('project_details', form)).toEqual({});
+  expect(validateCompleteForm(form)).not.toHaveProperty('propertyDetails');
+  expect(propertyWritePayload(form)).toMatchObject({
+    price: '8000000', area: '1200', plotArea: '1500', areaUnit: 'sq_yards', bedrooms: '4', bathrooms: '3',
+  });
+  expect(transformFormDataForSubmission(form, 'admin-user')).toMatchObject({
+    price: 8000000, area: 1200, plotArea: 1500, areaUnit: 'sq_yards', bedrooms: 4, bathrooms: 3,
+  });
 });

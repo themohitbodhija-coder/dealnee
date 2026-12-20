@@ -1,24 +1,25 @@
 import React, { useState } from 'react';
 import { FaCheckCircle, FaChevronDown, FaChevronUp, FaEdit } from 'react-icons/fa';
-import { getDisplayLabel, PROPERTY_TYPES } from '../../../constants/propertyConstants';
-import { apartmentSummary, getUnitBhk, getUnitBedrooms, isApartmentProject } from '../../../utils/projectUnits';
+import { getDisplayLabel, hasRentalAreaAndBalcony, PROPERTY_TYPES } from '../../../constants/propertyConstants';
+import { projectUnitSummary, getUnitBhk, getUnitBedrooms, isApartmentProject, usesProjectUnitDetails } from '../../../utils/projectUnits';
 import { formatPrice, formatArea } from '../../../utils/propertyFormUtils';
 
 import {
-  calculateResalePlotPrice, ELECTRIFICATION, getPlotFacingLabel, isPlotAmenity, isResidentialPlot, PLOT_DIMENSIONS, RESALE_PLOT_DIMENSIONS,
+  calculatePlotPrice, calculateResalePlotPrice, ELECTRIFICATION, getPlotFacingLabel, isPlotAmenity, isResidentialPlot, RESALE_PLOT_DIMENSIONS,
 } from '../../../utils/plotDetails';
 
 const formatPlotPrice = value => value ? `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 4 })}` : '';
 
 const ReviewStep = ({ formData, onEdit }) => {
   const commercialBuy = formData.basicInfo.propertyType === 'COMMERCIAL';
-  const { basicInfo, resaleInfo, newProjectInfo, location } = formData;
+  const { basicInfo, rentalInfo, resaleInfo, newProjectInfo, location } = formData;
+  const showRentalAreaAndBalcony = hasRentalAreaAndBalcony(basicInfo.subcategory);
   const isApartment = isApartmentProject(basicInfo.subcategory);
-  const propertyDetails = isApartment ? { ...formData.propertyDetails, ...apartmentSummary(formData) } : formData.propertyDetails;
+  const hasProjectUnitDetails = usesProjectUnitDetails(basicInfo.subcategory);
+  const propertyDetails = hasProjectUnitDetails ? { ...formData.propertyDetails, ...projectUnitSummary(formData) } : formData.propertyDetails;
   const isPlot = isResidentialPlot(basicInfo.propertyType, basicInfo.subcategory);
   const isResalePlot = isPlot && basicInfo.subcategory === 'RESALE_PLOT';
-  const dimensions = isResalePlot ? RESALE_PLOT_DIMENSIONS : PLOT_DIMENSIONS;
-  const dimensionValues = isResalePlot ? resaleInfo : newProjectInfo;
+  const { projectPricing } = formData;
   const amenities = isPlot ? (propertyDetails.amenities ?? []).filter(isPlotAmenity) : propertyDetails.amenities ?? [];
   const [expandedSections, setExpandedSections] = useState({
     basicInfo: true,
@@ -185,12 +186,19 @@ const ReviewStep = ({ formData, onEdit }) => {
         {expandedSections.propertyDetails && (
           <div className="p-4 space-y-3">
             <DetailRow
-              label={isPlot ? 'Plot Area' : 'Built-up Area'}
+              label={isPlot ? 'Plot Area' : showRentalAreaAndBalcony || hasProjectUnitDetails ? 'Super Built-up Area' : 'Built-up Area'}
               value={formatArea(commercialBuy ? formData.commercialDetails.builtUpArea : propertyDetails.area, isResalePlot ? 'sq_ft' : propertyDetails.areaUnit)}
-              editSection={isApartment ? 'project_details' : 'details'}
+              editSection={hasProjectUnitDetails ? 'project_details' : 'details'}
             />
 
-            {formData.basicInfo.propertyType === PROPERTY_TYPES.BUY && !isPlot && !isApartment && (
+            {showRentalAreaAndBalcony && (
+              <>
+                <DetailRow label="Carpet Area" value={rentalInfo?.carpetArea ? formatArea(rentalInfo.carpetArea, 'sq_ft') : ''} editSection="details" />
+                <DetailRow label="Balcony (count)" value={rentalInfo?.balcony} editSection="details" />
+              </>
+            )}
+
+            {formData.basicInfo.propertyType === PROPERTY_TYPES.BUY && !isPlot && !hasProjectUnitDetails && (
               <>
                 <DetailRow
                   label="Bedrooms"
@@ -212,8 +220,8 @@ const ReviewStep = ({ formData, onEdit }) => {
                 {propertyDetails.facing && <DetailRow label="Facing Direction" value={getPlotFacingLabel(propertyDetails.facing)} editSection="details" />}
               </>
             )}
-            {isPlot && dimensions.map(([field, label]) => dimensionValues[field] && (
-              <DetailRow key={field} label={label} value={dimensionValues[field]} editSection="details" />
+            {isResalePlot && RESALE_PLOT_DIMENSIONS.map(([field, label]) => resaleInfo[field] && (
+              <DetailRow key={field} label={label} value={resaleInfo[field]} editSection="details" />
             ))}
             {isPlot && location.roadWidth && (
               <DetailRow label="Facing Road Width (ft)" value={location.roadWidth} editSection="details" />
@@ -319,12 +327,16 @@ const ReviewStep = ({ formData, onEdit }) => {
 
       {basicInfo.subcategory?.startsWith('NEW_PROJECT_') && (
         <div className="bg-white border rounded-lg p-4 space-y-3">
-          <h3 className="text-lg font-semibold">Project Information &amp; Units</h3>
+          <h3 className="text-lg font-semibold">{isPlot ? 'Project Information & Pricing' : 'Project Information & Units'}</h3>
           {newProjectInfo?.projectName && <DetailRow label="Project Name" value={newProjectInfo.projectName} editSection="project_details" />}
           {newProjectInfo?.builderName && <DetailRow label="Builder Name" value={newProjectInfo.builderName} editSection="project_details" />}
           <DetailRow label="Total Units" value={newProjectInfo?.totalUnits} editSection="project_details" />
           <DetailRow label="Total Project Area" value={formatArea(newProjectInfo?.totalProjectArea, newProjectInfo?.totalProjectAreaUnit)} editSection="project_details" />
-          {Object.entries(formData.projectPricing?.unitConfigurations || {}).filter(([, unit]) => unit && Object.values(unit).some(value => value !== '' && value != null)).map(([code, unit], index) => (
+          {isPlot && projectPricing?.plotSizes?.map((size, index) => (
+            <DetailRow key={index} label={formatArea(size)} value={formatPlotPrice(calculatePlotPrice(size, projectPricing.pricePerSqft))}
+              editSection="project_details" />
+          ))}
+          {!isPlot && Object.entries(projectPricing?.unitConfigurations || {}).filter(([, unit]) => unit && Object.values(unit).some(value => value !== '' && value != null)).map(([code, unit], index) => (
               <div key={code} className="border rounded-lg p-3 space-y-2">
                 <h4 className="font-semibold">Unit {index + 1} · {getUnitBhk(code)} BHK</h4>
                 {[...(!isApartment ? [['landArea', 'Land Area']] : []), ['bedrooms', 'Bedrooms'], ['bathrooms', 'Bathrooms'], ['superBuildUpArea', 'Super Built-up Area'], ['carpetArea', 'Carpet Area'], ['price', 'Price']].map(([field, label]) => (

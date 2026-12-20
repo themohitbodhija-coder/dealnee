@@ -7,4 +7,5 @@ Deno.serve(createInquiryHandler({
   allowedOrigins:env('APP_ALLOWED_ORIGINS').split(',').map(v=>v.trim()).filter(Boolean),
   hashSecret:env('APP_RATE_LIMIT_HASH_SECRET'),
   trustedIpHeader:env('APP_INQUIRY_TRUSTED_IP_HEADER') || undefined,
+  bhumiWebhookSecret:env('APP_BHUMI_WEBHOOK_SECRET'),
 }));

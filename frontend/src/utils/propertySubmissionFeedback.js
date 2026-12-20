@@ -3,7 +3,7 @@ const sectionSteps = {
   category: 'basic_info', subcategory: 'basic_info', location: 'location', address: 'location',
   contact: 'contact', phone: 'contact', listing_phone: 'contact', propertyDetails: 'details',
   commonInfo: 'details', resaleInfo: 'details', rentalInfo: 'details', commercialDetails: 'details',
-  newProjectInfo: 'project_details', projectPricing: 'project_details', images: 'images',
+  newProjectInfo: 'project_details', projectPricing: 'project_details', unitConfigurations: 'project_details', images: 'images',
 };
 
 export function propertyFieldIssues(errors, path = '') {

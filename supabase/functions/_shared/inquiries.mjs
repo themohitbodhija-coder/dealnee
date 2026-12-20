@@ -1,3 +1,5 @@
+import { deliverBhumiInquiry } from './bhumi-inquiry.mjs';
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status, safe:true }); };
 export function validateInquiry(body) {
@@ -27,7 +29,25 @@ async function boundedJson(request) {
     return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
   } catch (error) { if (error.status) throw error; fail(400,'Invalid JSON.'); }
 }
-export function createInquiryHandler({ service, allowedOrigins, hashSecret, trustedIpHeader }) {
+function validateListingInquiry(body) {
+  const allowed = ['kind', 'name', 'phone', 'property', 'idempotencyKey', 'website', 'startedAt'];
+  const { name, phone, property, idempotencyKey, website, startedAt } = body;
+  if (Object.keys(body).some(key => !allowed.includes(key)) ||
+      typeof name !== 'string' || !name.trim() || name.length > 120 || /[\u0000-\u001f]/.test(name) ||
+      typeof property !== 'string' || !uuid.test(property) ||
+      typeof idempotencyKey !== 'string' || !uuid.test(idempotencyKey)) {
+    fail(400, 'Please check the inquiry fields.');
+  }
+  if (website !== '' || !Number.isSafeInteger(startedAt) || Date.now() - startedAt < 2000 || Date.now() - startedAt > 86400000) {
+    fail(400, 'Please refresh the form and try again.');
+  }
+  const number = typeof phone === 'string' && phone.length <= 32 ? phone.trim().replace(/[ ()-]/g, '') : '';
+  const normalized = /^\d{10}$/.test(number) ? `+91${number}` : number;
+  if (!/^\+[1-9]\d{7,14}$/.test(normalized)) fail(400, 'Please enter a valid mobile number.');
+  return { name: name.trim(), phone: normalized, property, idempotencyKey };
+}
+
+export function createInquiryHandler({ service, allowedOrigins, hashSecret, trustedIpHeader, bhumiWebhookSecret, sendBhumiRequest }) {
   const encoder=new TextEncoder();
   const hash=async value => {
     const key=await crypto.subtle.importKey('raw',encoder.encode(hashSecret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -54,7 +74,24 @@ export function createInquiryHandler({ service, allowedOrigins, hashSecret, trus
       } return data; };
       const admission=await rpc('inquiry_admit',{p_ip_hash:await hash(`ip:${signal}`)});
       if (!admission.allowed) return respond(429,{error:'Please wait before trying again.',retryAfter:60},{'Retry-After':'60'});
-      const input=validateInquiry(await boundedJson(request));
+      const body = await boundedJson(request);
+      if (body?.kind === 'listing') {
+        const input = validateListingInquiry(body);
+        if (!bhumiWebhookSecret) fail(503, 'Inquiry service is unavailable. Please try again later.');
+        const { property } = await rpc('get_property', { p_id: input.property });
+        if (!property) fail(400, 'This listing is unavailable. Please use the contact page.');
+        const reference = await deliverBhumiInquiry({
+          listing: property,
+          name: input.name,
+          phone: input.phone,
+          eventId: `dealinee-${input.idempotencyKey}`,
+          secret: bhumiWebhookSecret,
+          send: sendBhumiRequest,
+        });
+        if (!reference) fail(503, 'Unable to confirm your inquiry. Please try again.');
+        return respond(200, { accepted: true, reference });
+      }
+      const input=validateInquiry(body);
       const {idempotencyKey,...fields}=input;
       const emailHash=await hash(`email:${input.email}`),digest=await hash(JSON.stringify(fields));
       const replay=await rpc('inquiry_replay',{p_email_hash:emailHash,p_key:idempotencyKey,p_digest:digest});

@@ -43,6 +43,8 @@ const PropertyCard = ({ property, onWishlistToggle, isWishlisted }) => {
   };
   
   const propertyType = getPropertyType();
+  const area = property.area;
+  const displayArea = area != null && area !== '' && Number.isFinite(Number(area)) ? Math.trunc(Number(area)) : area;
   const roomStats = getPropertyRoomStats(property);
   const bedrooms = roomStats.bedrooms;
   const bathrooms = roomStats.bathrooms;
@@ -200,7 +202,7 @@ const PropertyCard = ({ property, onWishlistToggle, isWishlisted }) => {
 <p className="text-xs text-gray-600 mb-1 flex items-center space-x-1 line-clamp-1">
   <FaRuler className="text-gray-400 flex-shrink-0" />
   <span className="line-clamp-1">
-    Super Built-up Area: {property.area} {property.areaUnit}
+    Super Built-up Area: {displayArea} {property.areaUnit}
   </span>
 </p>
 

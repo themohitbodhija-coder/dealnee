@@ -50,3 +50,61 @@ test('CORS, preflight, method and missing hash secret fail safely',async()=>{
   assert.equal((await handler(new Request('https://local.test'))).status,405);
   assert.equal((await fixture({hashSecret:''}).send()).status,503);
 });
+
+test('listing submissions send catalog details and a stable event ID to BhumiCRM', async () => {
+  const delivered = [];
+  const listing = {
+    id: key, propertyId: 'DEL-REN-123', title: '2 BHK flat', subcategory: 'RENTAL_FLAT',
+    propertyType: 'RENT', bedrooms: 2, price: '25000', area: '100', areaUnit: 'sq_m',
+    location: { locality: 'Patia', city: 'Bhubaneswar' },
+  };
+  const { send } = fixture({
+    service: { rpc: async (name, args) => {
+      if (name === 'inquiry_admit') return { data: { allowed: true } };
+      assert.equal(name, 'get_property');
+      assert.deepEqual(args, { p_id: key });
+      return { data: { property: listing } };
+    } },
+    bhumiWebhookSecret: 'test-secret',
+    sendBhumiRequest: async (url, options) => {
+      assert.equal(url, 'https://bhumicrm.com/api/v1/lead-webhook');
+      assert.equal(options.headers['x-webhook-secret'], 'test-secret');
+      delivered.push(JSON.parse(options.body));
+      return Response.json({ success: true, id: 'crm-lead-test' });
+    },
+  });
+  const body = { kind: 'listing', name: ' Visitor ', phone: '98765 43210', property: key,
+    idempotencyKey: key, website: '', startedAt: Date.now() - 5000 };
+  for (const change of [{ price: 1 }, { name: ' ' }, { phone: 'bad' }, { website: 'bot' }]) {
+    assert.equal((await send({ ...body, ...change })).status, 400);
+  }
+  assert.equal(delivered.length, 0);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.deepEqual(await (await send(body)).json(), { accepted: true, reference: 'crm-lead-test' });
+  }
+  assert.deepEqual(delivered[0], {
+    company_id: 'e65730ab-1aaf-4486-a6cc-f5e496d51a7c', source: 'website',
+    external_event_id: `dealinee-${key}`, name: 'Visitor', phone: '+919876543210',
+    transaction_type: 'Rent', property_type: 'Apartment', configuration: '2 BHK',
+    listing_title: '2 BHK flat', listing_id: 'DEL-REN-123', listing_url: `https://www.dealinee.com/property/${key}`,
+    price: 25000, area_sqft: 1076.39, area_type: 'super_built_up', locality: 'Patia, Bhubaneswar',
+  });
+  assert.deepEqual(delivered[1], delivered[0]);
+});
+
+test('listing submissions require a secret and CRM acknowledgment', async () => {
+  const body = { kind: 'listing', name: 'Visitor', phone: '9876543210', property: key,
+    idempotencyKey: key, website: '', startedAt: Date.now() - 5000 };
+  assert.equal((await fixture().send(body)).status, 503);
+  const { send } = fixture({
+    service: { rpc: async (name) => ({ data: name === 'inquiry_admit' ? { allowed: true } :
+      { property: { id: key, subcategory: 'RENTAL_FLAT', propertyType: 'RENT' } } }) },
+    bhumiWebhookSecret: 'test-secret',
+    sendBhumiRequest: async () => Response.json({ error: 'private vendor error' }, { status: 401 }),
+  });
+  const result = await send(body);
+  assert.equal(result.status, 503);
+  const response = await result.json();
+  assert.equal(response.accepted, undefined);
+  assert.doesNotMatch(response.error, /private vendor error/);
+});

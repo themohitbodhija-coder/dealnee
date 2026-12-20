@@ -7,8 +7,8 @@ import {
  * Production-ready helper functions for form management, storage, and data transformation
  */
 
-import { FURNISHING_STATUS, PROPERTY_TYPES, getFurnishingItems } from '../constants/propertyConstants';
-import { apartmentSummary, apartmentUnits, isApartmentProject } from './projectUnits';
+import { FURNISHING_STATUS, PROPERTY_TYPES, getFurnishingItems, hasRentalAreaAndBalcony } from '../constants/propertyConstants';
+import { projectUnitSummary, apartmentUnits, isApartmentProject, usesProjectUnitDetails } from './projectUnits';
 import { INITIAL_FORM_STATE } from '../reducers/propertyFormReducer';
 
 // ==================== CONSTANTS ====================
@@ -178,18 +178,7 @@ export const validateFormDataShape = (formData) => {
 export const getDefaultFurnishingItemsForStatus = (status) => {
   switch (status) {
     case FURNISHING_STATUS.FULLY_FURNISHED:
-      return [
-        'ac',
-        'modular_kitchen',
-        'wardrobe',
-        'sofa',
-        'bed',
-        'tv_unit',
-        'geyser',
-        'false_ceiling',
-        'premium_lighting',
-        'dining_area',
-      ];
+      return getFurnishingItems().map(({ id }) => id);
     case FURNISHING_STATUS.SEMI_FURNISHED:
       return ['ac', 'modular_kitchen', 'wardrobe', 'bed', 'sofa', 'geyser'];
     case FURNISHING_STATUS.UNFURNISHED:
@@ -202,7 +191,9 @@ export const getFurnishingItemDisplayLabels = (itemIds = []) => {
   const furnishingItems = getFurnishingItems();
   const itemMap = new Map(furnishingItems.map((item) => [item.id, item.label]));
 
-  return (Array.isArray(itemIds) ? itemIds : []).map((itemId) => itemMap.get(itemId) || itemId);
+  return (Array.isArray(itemIds) ? itemIds : [])
+    .filter((itemId) => itemId !== 'dining_area' && itemId !== 'premium_lighting')
+    .map((itemId) => itemMap.get(itemId) || itemId);
 };
 
 export const getPropertyLocationLabel = (location = {}) => {
@@ -290,8 +281,10 @@ export const getFormProgress = (formData) => {
     }
 
     // Check property details
+    const area = usesProjectUnitDetails(formData.basicInfo?.subcategory)
+      ? projectUnitSummary(formData).area : formData.propertyDetails?.area;
     if (
-      formData.propertyDetails?.area &&
+      area &&
       formData.propertyDetails?.areaUnit
     ) {
       completedSections++;
@@ -520,6 +513,10 @@ export const transformFormDataForSubmission = (formData, userId) => {
     // Add Rental-specific info if applicable
     if (rentalInfo && Object.keys(rentalInfo).length > 0) {
       submissionData.rentalInfo = {
+        ...(basicInfo.propertyType === PROPERTY_TYPES.RENT && hasRentalAreaAndBalcony(basicInfo.subcategory) && {
+          carpetArea: rentalInfo.carpetArea != null && rentalInfo.carpetArea !== '' ? Number(rentalInfo.carpetArea) : null,
+          balcony: rentalInfo.balcony != null && rentalInfo.balcony !== '' ? Number(rentalInfo.balcony) : null,
+        }),
         monthlyRent: rentalInfo.monthlyRent ? Number(rentalInfo.monthlyRent) : null,
         securityDeposit: rentalInfo.securityDeposit
           ? Number(rentalInfo.securityDeposit)
@@ -613,14 +610,25 @@ export const transformFormDataForSubmission = (formData, userId) => {
         pricePerSqft: projectPricing.pricePerSqft
           ? Number(projectPricing.pricePerSqft)
           : null,
+        ...(basicInfo.propertyType === 'BUY' && basicInfo.subcategory === 'NEW_PROJECT_PLOT' && {
+          plotSizes: (projectPricing.plotSizes || []).map(Number),
+        }),
         unitConfigurations: projectPricing.unitConfigurations || {},
       };
     }
 
-    if (isApartmentProject(basicInfo.subcategory)) {
-      const summary = apartmentSummary(formData);
-      Object.assign(submissionData, summary, { price: summary.price == null ? null : Number(summary.price), area: summary.area == null ? null : Number(summary.area) });
-      submissionData.projectPricing.unitConfigurations = apartmentUnits(projectPricing?.unitConfigurations);
+    if (usesProjectUnitDetails(basicInfo.subcategory)) {
+      const summary = projectUnitSummary(formData);
+      Object.assign(submissionData, {
+        price: summary.price == null ? null : Number(summary.price),
+        area: summary.area == null ? null : Number(summary.area),
+        bedrooms: Number(summary.bedrooms),
+        bathrooms: Number(summary.bathrooms),
+        plotArea: summary.plotArea == null ? null : Number(summary.plotArea),
+      });
+      if (isApartmentProject(basicInfo.subcategory)) {
+        submissionData.projectPricing.unitConfigurations = apartmentUnits(projectPricing?.unitConfigurations);
+      }
     }
 
     if (plot) {

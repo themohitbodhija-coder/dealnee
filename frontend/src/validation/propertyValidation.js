@@ -15,13 +15,14 @@ import {
   isCommercialProperty,
   isNewProject,
   isRentalFlat,
+  hasRentalAreaAndBalcony,
   isResaleCategory,
 } from '../constants/propertyConstants';
 
 import {
-  calculateResalePlotPrice, isPositivePlotNumber, isResidentialPlot, PLOT_DIMENSIONS, RESALE_PLOT_DIMENSIONS,
+  calculatePlotPrice, calculateResalePlotPrice, isPositivePlotNumber, isResidentialPlot, RESALE_PLOT_DIMENSIONS,
 } from '../utils/plotDetails';
-import { UNIT_CODE_PATTERN, isApartmentProject, populatedUnits, apartmentUnits } from '../utils/projectUnits';
+import { UNIT_CODE_PATTERN, isApartmentProject, populatedUnits, apartmentUnits, usesProjectUnitDetails } from '../utils/projectUnits';
 import { usesSupabase } from '../lib/backend';
 
 export const validateResaleSubtype = ({ propertyType, category, subcategory }) => {
@@ -192,7 +193,7 @@ export const validateContact = (data) => {
 // ==================== PROPERTY DETAILS VALIDATION ====================
 export const validatePropertyDetails = (data, propertyType, subcategory = '') => {
   const errors = {};
-  if (isApartmentProject(subcategory)) return errors;
+  if (usesProjectUnitDetails(subcategory)) return errors;
 
   // Commercial properties collect price via commercialDetails.price (see
   // validateCommercialDetails) and don't show a generic Area field at all —
@@ -211,7 +212,9 @@ export const validatePropertyDetails = (data, propertyType, subcategory = '') =>
   }
 
   if (!validateArea(data.area)) {
-    errors.area = 'Please enter a valid built-up area';
+    errors.area = hasRentalAreaAndBalcony(subcategory)
+      ? 'Please enter a valid super built-up area'
+      : 'Please enter a valid built-up area';
   }
 
   if (!data.areaUnit) {
@@ -295,10 +298,9 @@ export const validatePlotDetails = (formData) => {
     errors.price = 'Enter values that give a valid positive price.';
   }
 
-  const dimensions = resale ? RESALE_PLOT_DIMENSIONS : PLOT_DIMENSIONS;
-  const info = resale ? formData.resaleInfo : formData.newProjectInfo;
+  const dimensions = resale ? RESALE_PLOT_DIMENSIONS : [];
   for (const [field, label] of [...dimensions, ['roadWidth', 'Facing Road Width (ft)']]) {
-    const value = field === 'roadWidth' ? formData.location.roadWidth : info[field];
+    const value = field === 'roadWidth' ? formData.location.roadWidth : formData.resaleInfo[field];
     if (value != null && value !== '' && !isPositivePlotNumber(value)) {
       errors[field] = `${label} must be positive with up to four decimal places.`;
     }
@@ -333,7 +335,7 @@ export const validateCompleteForm = (formData) => {
   if (isResaleCategory(category) && !isPlot) {
     allErrors.resaleInfo = validateResaleInfo(formData.resaleInfo);
   } else if (isRentalProperty(propertyType)) {
-    allErrors.rentalInfo = validateRentalInfo(formData.rentalInfo);
+    allErrors.rentalInfo = validateRentalInfo(formData.rentalInfo, subcategory);
   } else if (isCommercialProperty(propertyType)) {
     allErrors.commercialDetails = validateCommercialDetails(formData.commercialDetails);
   }
@@ -341,10 +343,10 @@ export const validateCompleteForm = (formData) => {
   if (subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_PLOT) {
     allErrors.projectPricing = validateProjectPricing(formData.projectPricing, true);
   }
-  if (isApartmentProject(subcategory)) {
+  if (usesProjectUnitDetails(subcategory)) {
     allErrors.newProjectInfo = validateNewProjectInfo(formData.newProjectInfo, true);
     allErrors.projectPricing = validateProjectPricing(formData.projectPricing);
-    allErrors.unitConfigurations = validateUnitConfiguration(formData.projectPricing.unitConfigurations, true);
+    allErrors.unitConfigurations = validateUnitConfiguration(formData.projectPricing.unitConfigurations, isApartmentProject(subcategory), true);
   }
   allErrors.images = validateImages(formData.images);
 
@@ -408,7 +410,7 @@ export const validateStep = (step, formData) => {
         };
       } else if (isRentalProperty(propertyType)) {
         // Validate rental-specific fields shown on this step
-        const rentalErrors = validateRentalInfo(formData.rentalInfo);
+        const rentalErrors = validateRentalInfo(formData.rentalInfo, subcategory);
         stepErrors = { ...stepErrors, ...rentalErrors };
         // Also validate common property details
         stepErrors = {
@@ -438,7 +440,7 @@ export const validateStep = (step, formData) => {
       let projectErrors = {};
       
       // Only add errors if there are actual validation failures
-      const newProjErrors = validateNewProjectInfo(formData.newProjectInfo, isApartmentProject(subcategory));
+      const newProjErrors = validateNewProjectInfo(formData.newProjectInfo, usesProjectUnitDetails(subcategory));
       if (Object.keys(newProjErrors).length > 0) {
         projectErrors = { ...projectErrors, ...newProjErrors };
         console.log(`[validateStep ProjectDetails] newProjectInfo errors:`, newProjErrors);
@@ -451,7 +453,7 @@ export const validateStep = (step, formData) => {
       }
       
       const unitErrors = subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_PLOT
-        ? {} : validateUnitConfiguration(formData.projectPricing.unitConfigurations, isApartmentProject(subcategory));
+        ? {} : validateUnitConfiguration(formData.projectPricing.unitConfigurations, isApartmentProject(subcategory), usesProjectUnitDetails(subcategory));
       if (Object.keys(unitErrors).length > 0) {
         projectErrors.unitConfigurations = unitErrors;
         console.log(`[validateStep ProjectDetails] unitConfiguration errors:`, unitErrors);
@@ -545,10 +547,10 @@ export const getSectionErrors = (section, allErrors) => {
 };
 
 // ==================== NEW PROJECT VALIDATION ====================
-export const validateNewProjectInfo = (data, isApartment = false) => {
+export const validateNewProjectInfo = (data, requireProjectNames = false) => {
   const errors = {};
 
-  if (isApartment) {
+  if (requireProjectNames) {
     if (!data.projectName?.trim()) errors.projectName = 'Enter a project name';
     if (!data.builderName?.trim()) errors.builderName = 'Enter a builder name';
   }
@@ -594,18 +596,27 @@ export const validateProjectPricing = (data, isPlot = false) => {
     errors.pricePerSqft = 'Price per sq.ft must be greater than 0';
   }
 
+  if (isPlot && data.plotSizes?.length) {
+    if (data.plotSizes.some(size => !isPositivePlotNumber(size))) {
+      errors.plotSizes = 'Enter a positive area with up to four decimal places for each plot size.';
+    } else if (!isPositivePlotNumber(data.pricePerSqft)) {
+      errors.pricePerSqft = 'Enter a positive price per sq ft to calculate the plot prices.';
+    } else if (data.plotSizes.some(size => !validatePrice(calculatePlotPrice(size, data.pricePerSqft)))) {
+      errors.plotSizes = 'Check the plot sizes and rate. Each calculated price must be within the allowed price range.';
+    }
+  }
+
   return errors;
 };
 
 // ==================== UNIT CONFIGURATION VALIDATION ====================
-export const validateUnitConfiguration = (units = {}, isApartment = false) => {
+export const validateUnitConfiguration = (units = {}, isApartment = false, requireUnit = isApartment) => {
   const errors = {};
-  if (isApartment) {
-    units = apartmentUnits(units);
-    if (populatedUnits(units).length === 0) return { _form: { bhk: 'Add at least one complete unit configuration.' } };
+  const configurations = populatedUnits(isApartment ? apartmentUnits(units) : units);
+  if (requireUnit && configurations.length === 0) {
+    return { _form: { bhk: 'Add at least one complete unit configuration.' } };
   }
-  Object.entries(units || {}).forEach(([code, unit]) => {
-    if (!unit || !Object.values(unit).some(value => value !== '' && value != null)) return;
+  configurations.forEach(([code, unit]) => {
     const issues = {};
     if (!UNIT_CODE_PATTERN.test(code)) issues.bhk = 'Select a BHK option from 1 to 5, including half BHK configurations';
     if (!validateArea(unit.superBuildUpArea)) issues.superBuildUpArea = 'Enter a valid built-up area';
@@ -709,8 +720,17 @@ export const validateCommercialDetails = (data) => {
 
 // ==================== RENTAL INFO VALIDATION ====================
 // For PropertyDetailsStep - only check required fields shown on that step
-export const validateRentalInfo = (data) => {
+export const validateRentalInfo = (data, subcategory) => {
   const errors = {};
+  if (hasRentalAreaAndBalcony(subcategory)) {
+    const { carpetArea, balcony } = data;
+    if (carpetArea != null && carpetArea !== '' && (!isPositivePlotNumber(carpetArea) || Number(carpetArea) >= 10000000000)) {
+      errors.carpetArea = 'Enter a positive carpet area with up to four decimal places.';
+    }
+    if (balcony != null && balcony !== '' && (!/^\d+$/.test(balcony) || Number(balcony) > 1000)) {
+      errors.balcony = 'Enter a whole number from 0 to 1000.';
+    }
+  }
 
   // Monthly rent is optional during Details step
   if (data.monthlyRent && data.monthlyRent !== '') {
@@ -747,10 +767,10 @@ export const validateCompleteFormExpanded = (formData) => {
   const isPlot = isResidentialPlot(propertyType, subcategory);
   // New project
   if (subcategory && subcategory.startsWith('NEW_PROJECT')) {
-    allErrors.newProjectInfo = validateNewProjectInfo(formData.newProjectInfo, isApartmentProject(subcategory));
+    allErrors.newProjectInfo = validateNewProjectInfo(formData.newProjectInfo, usesProjectUnitDetails(subcategory));
     allErrors.projectPricing = validateProjectPricing(formData.projectPricing, subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_PLOT);
     const unitErrors = subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_PLOT
-      ? {} : validateUnitConfiguration(formData.projectPricing.unitConfigurations, isApartmentProject(subcategory));
+      ? {} : validateUnitConfiguration(formData.projectPricing.unitConfigurations, isApartmentProject(subcategory), usesProjectUnitDetails(subcategory));
     if (Object.keys(unitErrors).length > 0) {
       allErrors.unitConfigurations = unitErrors;
     }
@@ -763,7 +783,7 @@ export const validateCompleteFormExpanded = (formData) => {
 
   // Rental
   if (isRentalProperty(propertyType)) {
-    allErrors.rentalInfo = validateRentalInfo(formData.rentalInfo);
+    allErrors.rentalInfo = validateRentalInfo(formData.rentalInfo, subcategory);
   }
 
   // Commercial

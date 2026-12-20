@@ -21,6 +21,7 @@ import {
   validateProjectPricing,
   validateRentalSubtype,
   validateResaleSubtype,
+  validateUnitConfiguration,
 } from '../../validation/propertyValidation';
 import {
   saveFormToLocalStorage,
@@ -583,11 +584,14 @@ const AddPropertyPage = ({ editingProperty, onEditComplete, onAddComplete }) => 
     const plotErrors = editingProperty?._id ? validatePlotDetails(formData) : {};
     const plotPricingErrors = editingProperty?._id && formData.basicInfo.subcategory === 'NEW_PROJECT_PLOT'
       ? validateProjectPricing(formData.projectPricing, true) : {};
+    const villaUnitErrors = editingProperty?._id && formData.basicInfo.subcategory === 'NEW_PROJECT_VILLA'
+      ? validateUnitConfiguration(formData.projectPricing.unitConfigurations, false, true) : {};
     const validationErrors = editingProperty?._id
       ? {
           ...(subtypeError && { basicInfo: { subcategory: subtypeError } }),
           ...(Object.keys(plotErrors).length > 0 && { propertyDetails: plotErrors }),
           ...(Object.keys(plotPricingErrors).length > 0 && { projectPricing: plotPricingErrors }),
+          ...(Object.keys(villaUnitErrors).length > 0 && { unitConfigurations: villaUnitErrors }),
         }
       : validateCompleteForm(formData);
     if (Object.keys(validationErrors).length > 0) {

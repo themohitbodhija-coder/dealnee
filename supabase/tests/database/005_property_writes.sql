@@ -36,12 +36,19 @@ reset role;
 select set_config('request.jwt.claims','{"sub":"71000000-0000-4000-8000-000000000002"}',true);
 set local role authenticated;
 do $$
-declare s text; r jsonb; replay jsonb; request_id uuid; session_id uuid; initial_count integer;
+declare s text; r jsonb; replay jsonb; payload jsonb; request_id uuid; session_id uuid; initial_count integer;
 begin
  for s in select code from public.property_subtypes loop
   request_id:=gen_random_uuid(); session_id:=gen_random_uuid();
-  r:=public.save_property(request_id,pg_temp.property_fixture(s),'[]',null,null,session_id);
-  replay:=public.save_property(request_id,pg_temp.property_fixture(s),'[]',null,null,session_id);
+  payload:=pg_temp.property_fixture(s);
+  if s in ('RENTAL_FLAT', 'RENTAL_VILLA') then
+   payload:=payload||'{"rentalInfo":{"carpetArea":"900.1234","balcony":"0"}}';
+  end if;
+  r:=public.save_property(request_id,payload,'[]',null,null,session_id);
+  replay:=public.save_property(request_id,payload,'[]',null,null,session_id);
+  if s in ('RENTAL_FLAT', 'RENTAL_VILLA') then
+   perform pg_temp.assert_true(r#>>'{property,rentalInfo,carpetArea}'='900.1234' and r#>>'{property,rentalInfo,balcony}'='0',s||' carpet area and zero balconies round trip');
+  end if;
   perform pg_temp.assert_true(r=replay,'exact retry returns original DTO');
   perform pg_temp.assert_true((public.save_property(gen_random_uuid(),pg_temp.property_fixture(s)||'{"title":"Edited subtype"}','[]',(r#>>'{property,id}')::uuid,1)#>>'{property,version}')='2','every subtype update round trip');
   perform pg_temp.assert_true(r#>>'{property,propertyId}' ~ '^DEL-(NP|RS|REN|CB|CL)-[0-9]{3,}$','allocated ID');
@@ -50,8 +57,10 @@ begin
 end $$;
 select pg_temp.assert_true((select count(*)=19 from public.properties where posted_by='71000000-0000-4000-8000-000000000002'),'all 19 subtype saves');
 select set_config('test.amenities','["gym","rooftop_cafe","sky_gym","infinity_swimming_pool","tennis_court","childrens_adventure_play_area","ev_charging_stations","pet_friendly_park"]',true);
-select set_config('test.result',public.save_property('72000000-0000-4000-8000-000000000001',pg_temp.property_fixture()||'{"resaleInfo":{"floorNumber":0,"totalFloors":2,"readyToMove":false},"furnishingItems":["ac"]}'||jsonb_build_object('amenities',current_setting('test.amenities')::jsonb),'[]',null,null,'73000000-0000-4000-8000-000000000001')::text,true);
+select set_config('test.furnishing_items','["ac","premium_lighting","dining_area","mattress","dining_table_and_chairs","study_desk_and_chair","refrigerator","washing_machine","television","microwave","water_purifier","kitchen_chimney","cooktop","ceiling_fans","curtains_and_blinds"]',true);
+select set_config('test.result',public.save_property('72000000-0000-4000-8000-000000000001',pg_temp.property_fixture()||'{"resaleInfo":{"floorNumber":0,"totalFloors":2,"readyToMove":false}}'||jsonb_build_object('amenities',current_setting('test.amenities')::jsonb,'furnishingItems',current_setting('test.furnishing_items')::jsonb),'[]',null,null,'73000000-0000-4000-8000-000000000001')::text,true);
 select pg_temp.assert_true(current_setting('test.result')::jsonb#>'{property,amenities}'=current_setting('test.amenities')::jsonb,'legacy and premium amenities round trip');
+select pg_temp.assert_true(current_setting('test.result')::jsonb#>'{property,furnishingItems}'=current_setting('test.furnishing_items')::jsonb,'new and legacy furnishing items round trip');
 select set_config('test.id',current_setting('test.result')::jsonb#>>'{property,id}',true);
 select pg_temp.expect_error($s$select public.save_property('72000000-0000-4000-8000-000000000001',pg_temp.property_fixture()||'{"title":"Changed"}','[]',null,null,'73000000-0000-4000-8000-000000000001')$s$,'40001','idempotency payload mismatch rejected');
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture(),'[]',null,null,'73000000-0000-4000-8000-000000000001')$s$,'40001','same create session cannot duplicate listing');
@@ -72,6 +81,8 @@ select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture()||'{"amenities":["unknown_amenity"]}','[]',null,null,gen_random_uuid())$s$,'22023','unknown amenity rejected');
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture()||'{"category":"RENT"}','[]',null,null,gen_random_uuid())$s$,'22023','category mismatch');
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture('RENTAL_FLAT')||'{"rentalInfo":{"monthlyRent":"999"}}','[]',null,null,gen_random_uuid())$s$,'22023','conflicting duplicate rent');
+select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture('RENTAL_FLAT')||'{"rentalInfo":{"balcony":1.5}}','[]',null,null,gen_random_uuid())$s$,'22023','fractional balconies rejected');
+select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture('RENTAL_INDIVIDUAL_FLOOR')||'{"rentalInfo":{"carpetArea":900}}','[]',null,null,gen_random_uuid())$s$,'22023','rental area and balcony fields are subtype specific');
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture()||'{"rentalInfo":{"securityDeposit":10}}','[]',null,null,gen_random_uuid())$s$,'22023','wrong subtype details');
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture('NEW_PROJECT_APARTMENT')||'{"projectPricing":{"unitConfigurations":{"bhk2":{"superBuildUpArea":"100","carpetArea":"110","price":"100"}}}}','[]',null,null,gen_random_uuid())$s$,'22023','invalid unit rolls back');
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture(),'[{"imageId":"74000000-0000-4000-8000-000000000001"}]',null,null,gen_random_uuid())$s$,'42501','invalid image reference rolls back');
@@ -111,7 +122,7 @@ declare
   "resaleInfo":{"pricePerSqft":"2500","plotLength":"40","plotWidth":"30","frontageWidth":"28"},
   "commonInfo":{"facing":"NORTH","roadWidth":"26.5"},"facilities":["electrification","market"]}';
  project jsonb := pg_temp.property_fixture('NEW_PROJECT_PLOT') || '{
-  "newProjectInfo":{"projectName":"Plot development"},"projectPricing":{"pricePerSqft":"3000"},
+  "newProjectInfo":{"projectName":"Plot development"},"projectPricing":{"pricePerSqft":"3000","plotSizes":["1500","2000","3000"]},
   "commonInfo":{"roadWidth":"42"}}';
  resale_id uuid; project_id uuid; listed jsonb;
 begin
@@ -125,6 +136,13 @@ begin
  perform pg_temp.assert_true(listed#>>'{propertyDetails,roadWidth}'='42' and listed#>>'{projectPricing,pricePerSqft}'='3000'
   and listed#>'{projectPricing,unitConfigurations}'='{}' and not (listed->'facilities' ? 'electrification'),
   'new project plot saves separately without dimensions, BHKs or electrification');
+ perform pg_temp.assert_true(listed#>'{projectPricing,plotSizes}'='["1500","2000","3000"]', 'all plot sizes survive the public read');
+ perform public.save_property(gen_random_uuid(),project||'{"projectPricing":{"pricePerSqft":"3500","plotSizes":["2000","3200"]}}','[]',project_id,1);
+ listed := public.get_property(project_id)->'property';
+ perform pg_temp.assert_true(listed#>'{projectPricing,plotSizes}'='["2000","3200"]' and listed#>>'{projectPricing,pricePerSqft}'='3500',
+  'plot sizes can be removed or edited with the rate');
+ perform public.save_property(gen_random_uuid(),project||'{"projectPricing":{"pricePerSqft":"3500"}}','[]',project_id,2);
+ perform pg_temp.assert_true(public.get_property(project_id)#>'{property,projectPricing,plotSizes}' is null, 'all plot sizes can be cleared');
  perform public.save_property(gen_random_uuid(),resale||'{"commonInfo":{"facing":"NORTH"}}','[]',resale_id,1);
  listed := public.get_property(resale_id)->'property';
  perform pg_temp.assert_true(listed#>>'{propertyDetails,roadWidth}' is null and listed->'facilities' ? 'electrification',
@@ -134,6 +152,10 @@ select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_
  || '{"price":"1"}','[]',null,null,gen_random_uuid())$s$,'22023','tampered resale price rejected');
 select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture('NEW_PROJECT_PLOT')
  || '{"commonInfo":{"roadWidth":"0"}}','[]',null,null,gen_random_uuid())$s$,'22023','zero plot road width rejected');
+select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture('NEW_PROJECT_PLOT')
+ || '{"projectPricing":{"plotSizes":["1500"]}}','[]',null,null,gen_random_uuid())$s$,'22023','plot sizes require a rate');
+select pg_temp.expect_error($s$select public.save_property(gen_random_uuid(),pg_temp.property_fixture('NEW_PROJECT_PLOT')
+ || '{"projectPricing":{"pricePerSqft":"2500","plotSizes":["0"]}}','[]',null,null,gen_random_uuid())$s$,'22023','invalid plot size rejected');
 reset role;
 select 'PASS: protected writes, all 19 subtypes, strict JSON/arrays, retries, versions, rollback and inquiry retention';
 select 'PASS: plot price, editable measurements, facilities and public projection';
