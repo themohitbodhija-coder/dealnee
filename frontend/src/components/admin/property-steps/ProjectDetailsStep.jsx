@@ -22,6 +22,7 @@ const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
   const { newProjectInfo, projectPricing } = formData;
   const isPlot = formData.basicInfo.subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_PLOT;
   const isApartment = isApartmentProject(formData.basicInfo.subcategory);
+  const unitAreaLabel = isApartment ? 'Super Built-up Area' : 'Built-up Area';
   const projectErrors = errors.newProjectInfo || {};
   const pricingErrors = errors.projectPricing || errors;
   const plotSizes = projectPricing.plotSizes || [];
@@ -55,8 +56,7 @@ const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
     [dispatch]
   );
 
-  // Auto-calculate Price Per Sq.Ft = Starting Price / Super Built-up Area
-  // Uses the first configuration with a super built-up area entered.
+  // Calculate price per square foot using the first configuration with an area entered.
   useEffect(() => {
     if (isPlot) return;
     const startingPrice = parseFloat(projectPricing.startingPrice);
@@ -335,7 +335,7 @@ const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
                 onChange={(event) => handlePricingFieldChange('pricePerSqft', event.target.value)}
                 readOnly={!isPlot}
                 placeholder="0"
-                title={isPlot ? undefined : 'Automatically calculated as Starting Price ÷ Super Built-up Area'}
+                title={isPlot ? undefined : `Automatically calculated as Starting Price ÷ ${unitAreaLabel}`}
                 className={`w-full pl-8 pr-4 py-3 border rounded-lg ${isPlot ? '' : 'bg-gray-100 cursor-not-allowed'} ${
                   pricingErrors.pricePerSqft ? 'border-red-500' : 'border-gray-300'
                 }`}
@@ -426,7 +426,7 @@ const ProjectDetailsStep = ({ formData, dispatch, errors = {} }) => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[
                   ...(!isApartment ? [['landArea', 'Land Area']] : []), ['bedrooms', 'Bedrooms'], ['bathrooms', 'Bathrooms'],
-                  ['superBuildUpArea', 'Super Built-up Area'], ['carpetArea', 'Carpet Area'], ['price', 'Price (₹)'],
+                  ['superBuildUpArea', unitAreaLabel], ['carpetArea', 'Carpet Area'], ['price', 'Price (₹)'],
                 ].map(([field, label]) => (
                   <div key={field}>
                     <label htmlFor={`${code}-${field}`} className="block text-sm font-semibold text-gray-700 mb-2">{label}</label>

@@ -57,7 +57,8 @@ test('adds repeated configurations one by one from the 1–5 BHK dropdown and re
     act(() => container.querySelector('[aria-label="Remove bhk5_unit1"]').click());
     expect(current.projectPricing.unitConfigurations.bhk5_unit1).toBeUndefined();
     expect(current.projectPricing.unitConfigurations.bhk5_unit2).toBeDefined();
-    expect(container.textContent).toContain('Super Built-up Area');
+    const unitAreaInput = container.querySelector('input[id$="-superBuildUpArea"]');
+    expect(unitAreaInput.labels[0].textContent).toBe('Built-up Area');
   } finally {
     act(() => root.unmount());
     global.crypto = originalCrypto;

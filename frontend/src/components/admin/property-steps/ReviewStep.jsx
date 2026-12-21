@@ -186,7 +186,7 @@ const ReviewStep = ({ formData, onEdit }) => {
         {expandedSections.propertyDetails && (
           <div className="p-4 space-y-3">
             <DetailRow
-              label={isPlot ? 'Plot Area' : showRentalAreaAndBalcony || hasProjectUnitDetails ? 'Super Built-up Area' : 'Built-up Area'}
+              label={isPlot ? 'Plot Area' : showRentalAreaAndBalcony || isApartment ? 'Super Built-up Area' : 'Built-up Area'}
               value={formatArea(commercialBuy ? formData.commercialDetails.builtUpArea : propertyDetails.area, isResalePlot ? 'sq_ft' : propertyDetails.areaUnit)}
               editSection={hasProjectUnitDetails ? 'project_details' : 'details'}
             />
@@ -339,7 +339,7 @@ const ReviewStep = ({ formData, onEdit }) => {
           {!isPlot && Object.entries(projectPricing?.unitConfigurations || {}).filter(([, unit]) => unit && Object.values(unit).some(value => value !== '' && value != null)).map(([code, unit], index) => (
               <div key={code} className="border rounded-lg p-3 space-y-2">
                 <h4 className="font-semibold">Unit {index + 1} · {getUnitBhk(code)} BHK</h4>
-                {[...(!isApartment ? [['landArea', 'Land Area']] : []), ['bedrooms', 'Bedrooms'], ['bathrooms', 'Bathrooms'], ['superBuildUpArea', 'Super Built-up Area'], ['carpetArea', 'Carpet Area'], ['price', 'Price']].map(([field, label]) => (
+                {[...(!isApartment ? [['landArea', 'Land Area']] : []), ['bedrooms', 'Bedrooms'], ['bathrooms', 'Bathrooms'], ['superBuildUpArea', isApartment ? 'Super Built-up Area' : 'Built-up Area'], ['carpetArea', 'Carpet Area'], ['price', 'Price']].map(([field, label]) => (
                   <DetailRow key={field} label={label} value={field === 'price' ? formatPrice(unit[field]) : field.includes('Area') ? formatArea(unit[field], propertyDetails.areaUnit) : unit[field] ?? (field === 'bedrooms' ? getUnitBedrooms(code) : '')} editSection="project_details" />
                 ))}
               </div>

@@ -24,7 +24,10 @@ test.each(['NEW_PROJECT_APARTMENT', 'NEW_PROJECT_VILLA'])('shows half BHK and pr
     ));
     expect(container.textContent).toContain('Unit 1 · 2.5 BHK');
     expect(container.textContent).toContain('5.5 acres');
-    expect(container.textContent.includes('Land Area:')).toBe(subcategory === 'NEW_PROJECT_VILLA');
+    const isVilla = subcategory === 'NEW_PROJECT_VILLA';
+    expect(container.textContent.includes('Land Area:')).toBe(isVilla);
+    const unitAreaLabel = container.textContent.match(/(?:Super )?Built-up Area: 1,000 sq ft/)?.[0];
+    expect(unitAreaLabel).toBe(isVilla ? 'Built-up Area: 1,000 sq ft' : 'Super Built-up Area: 1,000 sq ft');
   } finally {
     act(() => root.unmount());
     global.IS_REACT_ACT_ENVIRONMENT = previous;

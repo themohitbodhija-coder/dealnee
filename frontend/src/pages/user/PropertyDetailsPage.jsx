@@ -348,7 +348,7 @@ const PropertyDetailsPage = () => {
                     {Object.entries(projectPricing.unitConfigurations || {}).map(([code, unit], index) => (
                       <div key={code} className="min-w-0 col-span-2 border rounded-lg p-4 bg-gray-50">
                         <h3 className="font-semibold mb-2">Unit {index + 1} · {getUnitBhk(code)} BHK</h3>
-                        {[...(!isApartmentProject(property.subcategory) ? [['landArea', 'Land Area']] : []), ['bedrooms', 'Bedrooms'], ['bathrooms', 'Bathrooms'], ['superBuildUpArea', 'Super Built-up Area'], ['carpetArea', 'Carpet Area'], ['price', 'Price']].map(([field, label]) => unit[field] != null && unit[field] !== '' && (
+                        {[...(!isApartmentProject(property.subcategory) ? [['landArea', 'Land Area']] : []), ['bedrooms', 'Bedrooms'], ['bathrooms', 'Bathrooms'], ['superBuildUpArea', isSuperBuiltUpArea ? 'Super Built-up Area' : 'Built-up Area'], ['carpetArea', 'Carpet Area'], ['price', 'Price']].map(([field, label]) => unit[field] != null && unit[field] !== '' && (
                           <p key={field} className="text-sm">
                             <span className="text-gray-600">{label}: </span>
                             {field === 'price' && '₹'}

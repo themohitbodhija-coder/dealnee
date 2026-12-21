@@ -4,6 +4,7 @@ import { FaBed, FaBath, FaRuler, FaHeart, FaRegHeart, FaCamera, FaArrowRight } f
 import { getImageUrl } from '../../utils/imageUrl';
 import { getPropertyRoomStats, getPropertyLocationLabel } from '../../utils/propertyFormUtils';
 
+import { BUY_SUBCATEGORIES } from '../../constants/propertyConstants';
 import { isResidentialPlot } from '../../utils/plotDetails';
 
 const PropertyCard = ({ property, onWishlistToggle, isWishlisted }) => {
@@ -202,7 +203,7 @@ const PropertyCard = ({ property, onWishlistToggle, isWishlisted }) => {
 <p className="text-xs text-gray-600 mb-1 flex items-center space-x-1 line-clamp-1">
   <FaRuler className="text-gray-400 flex-shrink-0" />
   <span className="line-clamp-1">
-    Super Built-up Area: {displayArea} {property.areaUnit}
+    {property.subcategory === BUY_SUBCATEGORIES.NEW_PROJECT_VILLA ? 'Built-up Area' : 'Super Built-up Area'}: {displayArea} {property.areaUnit}
   </span>
 </p>
 
