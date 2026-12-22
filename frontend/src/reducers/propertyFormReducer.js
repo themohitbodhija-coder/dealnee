@@ -175,9 +175,9 @@ export const INITIAL_FORM_STATE = {
     furnishingStatus: '',
     availableFrom: '',
     preferredTenant: '', // Family, Bachelor, Working Professional, Student
-    separateEntrance: false,
-    waterSupply: false,
-    petFriendly: false,
+    separateEntrance: null,
+    waterSupply: null,
+    petFriendly: null,
   },
   projectDetails: {
     projectName: '',
@@ -219,6 +219,13 @@ export const initializePropertyFormState = (state) => {
     ...state,
     propertyDetails,
     ...(state.basicInfo?.propertyType === 'RENT' ? {
+      rentalInfo: {
+        ...INITIAL_FORM_STATE.rentalInfo,
+        ...state.rentalInfo,
+        manualDeposit: state.rentalInfo?.manualDeposit ?? (state.rentalInfo?.securityDeposit != null && state.rentalInfo.securityDeposit !== ''),
+        // Older listings only recorded water supply as an amenity.
+        waterSupply: propertyDetails.amenities.includes('water_supply') || (state.rentalInfo?.waterSupply ?? null),
+      },
       basicInfo: { ...state.basicInfo, category: state.basicInfo.category === 'Rent Property' ? 'RENT' : state.basicInfo.category },
     } : {}),
     ...(state.basicInfo?.propertyType === 'BUY' ? {
@@ -281,12 +288,16 @@ export const propertyFormReducer = (state, action) => {
     // Update a top-level field in a section
     case FORM_ACTIONS.UPDATE_FIELD: {
       const { section, field, value } = action.payload;
+      const updated = { ...state[section], [field]: value };
+      if (section === 'rentalInfo') {
+        if (field === 'securityDeposit') updated.manualDeposit = true;
+        if (field === 'monthlyRent' && !updated.manualDeposit) {
+          updated.securityDeposit = value === '' ? '' : String(Number(value) * 2);
+        }
+      }
       return {
         ...state,
-        [section]: {
-          ...state[section],
-          [field]: value,
-        },
+        [section]: updated,
         metadata: {
           ...state.metadata,
           updatedAt: new Date().toISOString(),

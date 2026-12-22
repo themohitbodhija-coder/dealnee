@@ -87,7 +87,8 @@ const PropertyDetailsPage = () => {
 
   const images = property.images || [];
   const currentImageSrc = getImageUrl(images[currentImageIndex]);
-  const rentalInfo = property.rentalInfo || {};
+  const rentalInfo = { ...property.rentalInfo };
+  if (property.amenities?.includes('water_supply')) rentalInfo.waterSupply = true;
   const projectInfo = property.newProjectInfo || {};
   const projectPricing = property.projectPricing || {};
   const isPlot = isResidentialPlot(property.propertyType, property.subcategory);
@@ -236,7 +237,7 @@ const PropertyDetailsPage = () => {
                         <p className="text-gray-800 font-semibold">₹{displayNumber(rentalInfo.monthlyRent)}</p>
                       </div>
                     )}
-                    {rentalInfo.securityDeposit && (
+                    {rentalInfo.securityDeposit != null && rentalInfo.securityDeposit !== '' && (
                       <div>
                         <p className="text-gray-600 text-sm">Security Deposit</p>
                         <p className="text-gray-800 font-semibold">₹{displayNumber(rentalInfo.securityDeposit)}</p>
@@ -262,19 +263,19 @@ const PropertyDetailsPage = () => {
                         <p className="text-gray-800 font-semibold">{rentalInfo.preferredTenant}</p>
                       </div>
                     )}
-                    {rentalInfo.separateEntrance !== undefined && (
+                    {rentalInfo.separateEntrance != null && (
                       <div>
                         <p className="text-gray-600 text-sm">Separate Entrance</p>
                         <p className="text-gray-800 font-semibold">{rentalInfo.separateEntrance ? 'Yes' : 'No'}</p>
                       </div>
                     )}
-                    {rentalInfo.waterSupply !== undefined && (
+                    {rentalInfo.waterSupply != null && (
                       <div>
                         <p className="text-gray-600 text-sm">Water Supply</p>
                         <p className="text-gray-800 font-semibold">{rentalInfo.waterSupply ? 'Yes' : 'No'}</p>
                       </div>
                     )}
-                    {rentalInfo.petFriendly !== undefined && (
+                    {rentalInfo.petFriendly != null && (
                       <div>
                         <p className="text-gray-600 text-sm">Pet Friendly</p>
                         <p className="text-gray-800 font-semibold">{rentalInfo.petFriendly ? 'Yes' : 'No'}</p>

@@ -117,6 +117,12 @@ export const COMMERCIAL_SUBCATEGORIES_DISPLAY = {
   COMMERCIAL_WAREHOUSE_LEASE: 'Warehouse - Lease',
 };
 
+export const RENTAL_FEATURES = [
+  { id: 'separateEntrance', label: 'Separate Entrance' },
+  { id: 'waterSupply', label: 'Water Supply' },
+  { id: 'petFriendly', label: 'Pet Friendly' },
+];
+
 // ==================== AMENITIES ====================
 export const AMENITIES = [
   { id: 'gym', label: 'Gym' },

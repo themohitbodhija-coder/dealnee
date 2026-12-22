@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FaCheckCircle, FaChevronDown, FaChevronUp, FaEdit } from 'react-icons/fa';
 import { getDisplayLabel, hasRentalAreaAndBalcony, PROPERTY_TYPES } from '../../../constants/propertyConstants';
 import { projectUnitSummary, getUnitBhk, getUnitBedrooms, isApartmentProject, usesProjectUnitDetails } from '../../../utils/projectUnits';
+import { RENTAL_FEATURES } from '../../../constants/propertyConstants';
 import { formatPrice, formatArea } from '../../../utils/propertyFormUtils';
 
 import {
@@ -237,20 +238,13 @@ const ReviewStep = ({ formData, onEdit }) => {
                   value={getDisplayLabel(formData.rentalInfo?.furnishingStatus || formData.propertyDetails.furnishing, {})}
                   editSection="details"
                 />
-                {formData.propertyDetails.deposit && (
-                  <DetailRow
-                    label="Deposit"
-                    value={formatPrice(formData.propertyDetails.deposit)}
-                    editSection="details"
-                  />
-                )}
-                {formData.propertyDetails.maintenance && (
-                  <DetailRow
-                    label="Maintenance/Month"
-                    value={formatPrice(formData.propertyDetails.maintenance)}
-                    editSection="details"
-                  />
-                )}
+                {Object.entries({ monthlyRent: 'Monthly Rent', securityDeposit: 'Security Deposit', maintenanceCharges: 'Maintenance/Month' })
+                  .map(([field, label]) => rentalInfo[field] != null && rentalInfo[field] !== '' && (
+                    <DetailRow key={field} label={label} value={`₹${Number(rentalInfo[field]).toLocaleString('en-IN')}`} editSection="details" />
+                  ))}
+                {RENTAL_FEATURES.map(({ id, label }) => rentalInfo[id] != null && (
+                  <DetailRow key={id} label={label} value={rentalInfo[id] ? 'Yes' : 'No'} editSection="details" />
+                ))}
               </>
             )}
 

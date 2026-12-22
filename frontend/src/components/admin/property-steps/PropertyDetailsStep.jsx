@@ -8,6 +8,7 @@ import {
   LAND_AREA_UNITS,
   getDisplayLabel,
   isBuyProperty,
+  RENTAL_FEATURES,
   isRentalProperty,
   hasRentalAreaAndBalcony,
   isCommercialProperty,
@@ -109,19 +110,6 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
       setShowErrorModal(true);
     }
   }, [errors]);
-
-  // Auto-calculate security deposit as 2x monthly rent
-  useEffect(() => {
-    if (isRentalProperty(propertyType) && rentalInfo.monthlyRent) {
-      const monthlyRent = parseFloat(rentalInfo.monthlyRent) || 0;
-      const calculatedDeposit = monthlyRent * 2;
-      
-      // Only update if the calculated value is different from current value
-      if (rentalInfo.securityDeposit === '' || rentalInfo.securityDeposit == null) {
-        dispatch(createFieldUpdateAction('rentalInfo', 'securityDeposit', calculatedDeposit.toString()));
-      }
-    }
-  }, [rentalInfo.monthlyRent, propertyType, rentalInfo.securityDeposit, dispatch]);
 
   useEffect(() => {
     const currentStatus = rentalInfo.furnishingStatus || resaleInfo.furnishingStatus || '';
@@ -524,7 +512,8 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
                 <span className="absolute left-4 top-3 text-gray-500">₹</span>
                 <input
                   type="number"
-                  value={rentalInfo.monthlyRent}
+                  aria-label="Monthly Rent"
+                  value={rentalInfo.monthlyRent ?? ''}
                   onChange={(e) => handleFieldChange('rentalInfo', 'monthlyRent', e.target.value)}
                   placeholder="0"
                   className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
@@ -539,7 +528,10 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
                 <span className="absolute left-4 top-3 text-gray-500">₹</span>
                 <input
                   type="number"
-                  value={rentalInfo.securityDeposit}
+                  aria-label="Security Deposit"
+                  min="0"
+                  step="0.01"
+                  value={rentalInfo.securityDeposit ?? ''}
                   onChange={(e) => handleFieldChange('rentalInfo', 'securityDeposit', e.target.value)}
                   placeholder="0"
                   className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
@@ -588,6 +580,27 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
               />
             </div>
+            {RENTAL_FEATURES.map(({ id, label }) => (
+              <label key={id} className="block text-sm font-semibold text-gray-700">
+                {label}
+                <select
+                  aria-label={label}
+                  className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-4 py-3"
+                  value={rentalInfo[id] ?? ''}
+                  onChange={event => {
+                    const value = event.target.value;
+                    handleFieldChange('rentalInfo', id, value === '' ? null : value === 'true');
+                    if (id === 'waterSupply' && selectedAmenities.has('water_supply') !== (value === 'true')) {
+                      handleAmenityChange('water_supply', value === 'true');
+                    }
+                  }}
+                >
+                  <option value="">Not specified</option>
+                  <option value="true">Yes</option>
+                  <option value="false">No</option>
+                </select>
+              </label>
+            ))}
           </div>
         </div>
       )}
@@ -821,7 +834,7 @@ const PropertyDetailsStep = ({ formData, dispatch, errors = {} }) => {
       )}
       <div>
         <h3 className="text-lg font-semibold text-gray-800 mb-4">Amenities</h3>
-        <AmenityOptions options={isPlot ? AMENITIES.filter(({ id }) => isPlotAmenity(id)) : AMENITIES} selected={selectedAmenities} onChange={handleAmenityChange} />
+        <AmenityOptions options={isPlot ? AMENITIES.filter(({ id }) => isPlotAmenity(id)) : isRentalProperty(propertyType) ? AMENITIES.filter(({ id }) => id !== 'water_supply') : AMENITIES} selected={selectedAmenities} onChange={handleAmenityChange} />
         <div className="mt-4 space-y-2">
           {PREMIUM_AMENITY_GROUPS.map(({ label, amenities: groupAmenities }) => {
             const amenities = isPlot ? groupAmenities.filter(({ id }) => isPlotAmenity(id)) : groupAmenities;

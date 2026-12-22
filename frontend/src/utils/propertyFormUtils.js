@@ -518,7 +518,10 @@ export const transformFormDataForSubmission = (formData, userId) => {
           balcony: rentalInfo.balcony != null && rentalInfo.balcony !== '' ? Number(rentalInfo.balcony) : null,
         }),
         monthlyRent: rentalInfo.monthlyRent ? Number(rentalInfo.monthlyRent) : null,
-        securityDeposit: rentalInfo.securityDeposit
+        separateEntrance: rentalInfo.separateEntrance ?? undefined,
+        waterSupply: rentalInfo.waterSupply ?? undefined,
+        petFriendly: rentalInfo.petFriendly ?? undefined,
+        securityDeposit: rentalInfo.securityDeposit != null && rentalInfo.securityDeposit !== ''
           ? Number(rentalInfo.securityDeposit)
           : null,
         maintenanceCharges: rentalInfo.maintenanceCharges

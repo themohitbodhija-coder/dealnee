@@ -19,6 +19,7 @@ import {
   validateCompleteForm,
   validatePlotDetails,
   validateProjectPricing,
+  validateRentalInfo,
   validateRentalSubtype,
   validateResaleSubtype,
   validateUnitConfiguration,
@@ -390,6 +391,8 @@ const AddPropertyPage = ({ editingProperty, onEditComplete, onAddComplete }) => 
           resaleInfo: editingProperty.resaleInfo || {},
           rentalInfo: {
             ...(editingProperty.rentalInfo || {}),
+            monthlyRent: editingProperty.rentalInfo?.monthlyRent ?? editingProperty.price ?? '',
+            manualDeposit: true,
             furnishingStatus:
               editingProperty.rentalInfo?.furnishingStatus ||
               editingProperty.furnishingStatus ||
@@ -586,8 +589,11 @@ const AddPropertyPage = ({ editingProperty, onEditComplete, onAddComplete }) => 
       ? validateProjectPricing(formData.projectPricing, true) : {};
     const villaUnitErrors = editingProperty?._id && formData.basicInfo.subcategory === 'NEW_PROJECT_VILLA'
       ? validateUnitConfiguration(formData.projectPricing.unitConfigurations, false, true) : {};
+    const depositError = editingProperty?._id && formData.basicInfo.propertyType === 'RENT'
+      ? validateRentalInfo(formData.rentalInfo, formData.basicInfo.subcategory).securityDeposit : null;
     const validationErrors = editingProperty?._id
       ? {
+          ...(depositError && { rentalInfo: { securityDeposit: depositError } }),
           ...(subtypeError && { basicInfo: { subcategory: subtypeError } }),
           ...(Object.keys(plotErrors).length > 0 && { propertyDetails: plotErrors }),
           ...(Object.keys(plotPricingErrors).length > 0 && { projectPricing: plotPricingErrors }),

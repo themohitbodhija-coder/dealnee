@@ -14,7 +14,6 @@ jest.mock('../../services/photoService', () => ({
 }));
 jest.mock('./property-steps/LocationStep', () => () => null);
 jest.mock('./property-steps/ContactStep', () => () => null);
-jest.mock('./property-steps/PropertyDetailsStep', () => () => null);
 jest.mock('./property-steps/ProjectDetailsStep', () => () => null);
 jest.mock('./property-steps/ImagesStep', () => {
   const { createAddImageAction } = jest.requireActual('../../reducers/propertyFormReducer');
@@ -26,7 +25,6 @@ jest.mock('./property-steps/ImagesStep', () => {
     }]))}>Add test photo</button>
   );
 });
-jest.mock('./property-steps/ReviewStep', () => () => null);
 
 test('shows server validation beside Submit in Strict Mode and links to the affected step', async () => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -196,6 +194,80 @@ describe('Supabase rental subtypes', () => {
         rentalInfo: expect.objectContaining({ securityDeposit: '36000' }),
       }),
     }));
+  });
+
+  const field = label => container.querySelector(`[aria-label="${label}"]`);
+  const typeNumber = (label, value) => act(async () => {
+    const input = field(label);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  test('creates a rental with an editable deposit and explicit rental features', async () => {
+    propertyService.create.mockRejectedValue({ response: { status: 503 } });
+    saveFormToLocalStorage({
+      ...INITIAL_FORM_STATE,
+      basicInfo: { ...INITIAL_FORM_STATE.basicInfo, title: 'Lake View', description: 'Sunny flat by the lake' },
+      location: { ...INITIAL_FORM_STATE.location, address: 'Example street', city: 'Bhubaneswar', state: 'Odisha' },
+      propertyDetails: { ...INITIAL_FORM_STATE.propertyDetails, area: '1200', bedrooms: '2' },
+    });
+    await render();
+    await select(container.querySelector('select'), 'RENT');
+    await select(container.querySelectorAll('select')[1], 'RENT');
+    await select(subtypeInput(), 'RENTAL_FLAT');
+    for (let step = 0; step < 3; step += 1) await click('Next →');
+    for (const rent of ['1', '15', '150', '1500', '15000']) await typeNumber('Monthly Rent', rent);
+    expect(field('Security Deposit').value).toBe('30000');
+    await typeNumber('Security Deposit', '');
+    expect(field('Security Deposit').value).toBe('');
+    await typeNumber('Security Deposit', '0');
+    await typeNumber('Monthly Rent', '16000');
+    expect(field('Security Deposit').value).toBe('0');
+    await select(field('Separate Entrance'), 'true');
+    await select(field('Water Supply'), 'true');
+    await select(field('Pet Friendly'), 'false');
+    await click('Next →');
+    await click('Add test photo');
+    await click('Next →');
+    expect(container.textContent).toContain('Security Deposit');
+    await click('Submit Property');
+    expect(propertyService.create.mock.calls[0][0].property).toMatchObject({
+      price: '16000', amenities: ['water_supply'],
+      rentalInfo: { securityDeposit: '0', waterSupply: true, separateEntrance: true, petFriendly: false },
+    });
+  });
+
+  test('edits older rental amenities and preserves a custom deposit when rent changes', async () => {
+    propertyService.update.mockRejectedValue({ response: { status: 503 } });
+    await render({
+      _id: 'rental-id', version: 1, title: 'Lake View', price: 18000,
+      propertyType: 'RENT', category: 'RENT', subcategory: 'RENTAL_VILLA',
+      amenities: ['water_supply'], rentalInfo: { securityDeposit: 12345, waterSupply: false, petFriendly: true },
+    });
+    for (let step = 0; step < 3; step += 1) await click('Next →');
+    expect(field('Monthly Rent').value).toBe('18000');
+    expect(field('Water Supply').value).toBe('true');
+    expect(field('Pet Friendly').value).toBe('true');
+    await typeNumber('Monthly Rent', '19000');
+    expect(field('Security Deposit').value).toBe('12345');
+    await typeNumber('Security Deposit', '-1');
+    await click('Next →');
+    await click('Next →');
+    await click('Submit Property');
+    expect(propertyService.update).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('non-negative deposit');
+    await click('Edit Details');
+    await typeNumber('Security Deposit', '22000');
+    await select(field('Separate Entrance'), 'false');
+    await select(field('Water Supply'), 'false');
+    await select(field('Pet Friendly'), 'false');
+    await click('Next →');
+    await click('Next →');
+    await click('Submit Property');
+    expect(propertyService.update.mock.calls[0][1].property).toMatchObject({
+      title: 'Lake View', price: '19000', amenities: [],
+      rentalInfo: { securityDeposit: '22000', waterSupply: false, separateEntrance: false, petFriendly: false },
+    });
   });
 
   test('requires a valid subtype when editing a rental listing', async () => {

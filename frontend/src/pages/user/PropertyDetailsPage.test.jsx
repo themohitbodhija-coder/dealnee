@@ -1,6 +1,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import PropertyCard from '../../components/user/PropertyCard';
 import PropertyDetailsPage from './PropertyDetailsPage';
 import { inquiryService, propertyService } from '../../services/api';
 
@@ -170,6 +171,35 @@ test('Ask Inquiry sends contact and listing ID and offers WhatsApp after confirm
     HTMLDialogElement.prototype.showModal = originalShow;
     if (originalCrypto) Object.defineProperty(window, 'crypto', originalCrypto);
     else delete window.crypto;
+    global.IS_REACT_ACT_ENVIRONMENT = previous;
+  }
+});
+
+test('shows the rental title, bedroom count, zero deposit and feature choices', async () => {
+  const previous = global.IS_REACT_ACT_ENVIRONMENT;
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const property = {
+    _id: 'flat', title: 'Lake View', propertyType: 'RENT', subcategory: 'RENTAL_FLAT',
+    price: 15000, bedrooms: 2, amenities: ['water_supply'],
+    rentalInfo: { securityDeposit: 0, separateEntrance: true, waterSupply: false, petFriendly: false },
+  };
+  propertyService.getById.mockResolvedValue({ data: { property } });
+  try {
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/property/flat']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <PropertyCard property={property} />
+        <Routes><Route path="/property/:id" element={<PropertyDetailsPage />} /></Routes>
+      </MemoryRouter>
+    ));
+    expect(container.querySelector('h3').textContent).toBe('Lake View · 2 BHK Flat');
+    expect(container.querySelector('h1').textContent).toBe('Lake View');
+    for (const text of ['Security Deposit₹0', 'Separate EntranceYes', 'Water SupplyYes', 'Pet FriendlyNo']) {
+      expect(container.textContent).toContain(text);
+    }
+  } finally {
+    act(() => root.unmount());
     global.IS_REACT_ACT_ENVIRONMENT = previous;
   }
 });

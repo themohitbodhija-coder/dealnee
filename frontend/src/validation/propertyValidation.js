@@ -740,10 +740,9 @@ export const validateRentalInfo = (data, subcategory) => {
   }
 
   // Security deposit is optional
-  if (data.securityDeposit && data.securityDeposit !== '') {
-    if (!validatePrice(data.securityDeposit)) {
-      errors.securityDeposit = 'Security deposit must be greater than 0';
-    }
+  if (data.securityDeposit != null && data.securityDeposit !== '' &&
+      !/^\d{1,14}(?:\.\d{1,2})?$/.test(String(data.securityDeposit))) {
+    errors.securityDeposit = 'Enter a non-negative deposit with up to two decimal places.';
   }
 
   // Available from date is optional for Details step

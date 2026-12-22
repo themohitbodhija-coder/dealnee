@@ -49,6 +49,8 @@ const PropertyCard = ({ property, onWishlistToggle, isWishlisted }) => {
   const roomStats = getPropertyRoomStats(property);
   const bedrooms = roomStats.bedrooms;
   const bathrooms = roomStats.bathrooms;
+  const isRental = property.propertyType === 'RENT' || property.propertyType === 'RENTAL';
+  const rentalType = `${bedrooms ? `${bedrooms} BHK` : 'Studio'} ${propertyType}`;
   const bhkCount = bedrooms || 'Studio';
   
   // Format price for display
@@ -66,7 +68,7 @@ const PropertyCard = ({ property, onWishlistToggle, isWishlisted }) => {
     });
     
     // For rental properties, prioritize monthlyRent
-    if (property.propertyType === 'RENT' || property.propertyType === 'RENTAL') {
+    if (isRental) {
       // If price is not set or is 0, use monthlyRent
       if ((!displayPrice || displayPrice === 0) && property.rentalInfo?.monthlyRent) {
         displayPrice = property.rentalInfo.monthlyRent;
@@ -188,7 +190,8 @@ const PropertyCard = ({ property, onWishlistToggle, isWishlisted }) => {
           {/* BHK Type and Count */}
           <div className="mb-1">
             <h3 className="text-sm font-bold text-gray-800 line-clamp-1">
-              {isResidentialPlot(property.propertyType, property.subcategory) ? 'Plot' : property.propertyType === 'COMMERCIAL'
+              {isRental ? [property.title?.trim(), rentalType].filter(Boolean).join(' · ')
+                : isResidentialPlot(property.propertyType, property.subcategory) ? 'Plot' : property.propertyType === 'COMMERCIAL'
                 ? `${property.title || propertyType} · ${propertyType}`
                 : `${bhkCount} ${propertyType}`}
             </h3>
